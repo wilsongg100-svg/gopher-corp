@@ -1,6 +1,4 @@
-# 📑 Gopher Consultants Corp. — Game Design Document (Core Rules)
-
-## 🎮 Game Concept
+# 🎮 Game Concept
 
 A management/strategy Tycoon game based on the **Go (Golang) ecosystem**.
 

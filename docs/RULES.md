@@ -1,3 +1,5 @@
+# 📑 Gopher Consultants Corp. — Game Design Document (Core Rules)
+
 # 🔁 Main Game Loop
 
 ## 1. Planning Phase
