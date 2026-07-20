@@ -769,3 +769,82 @@ Unlock New Contracts
 A few days after launch, the inbox finally receives its first paying opportunities.
 
 The real journey begins.
+
+# 🏢 Rival Company Introduced — Duartek Solutions
+
+A few weeks after launching your company website, you discover another local software consultancy:
+
+**Duartek Solutions.**
+
+They are bigger.
+
+They are louder.
+
+They are everywhere.
+
+And somehow they always seem to know about contracts before anyone else.
+
+---
+
+## Company Traits
+
+### Aggressive Sales Team
+
+- More likely to win contracts.
+
+---
+
+### Low Quality Delivery
+
+- Completes projects quickly.
+
+* Generates huge technical debt.
+* Often abandons best practices.
+
+---
+
+### Questionable Ethics
+
+May trigger special events:
+
+- Underbids your proposal.
+- Tries to poach employees.
+- Spreads rumors about your company.
+- Promises impossible deadlines.
+
+---
+
+## Reputation
+
+Clients often choose Duartek because they are cheaper.
+
+Months later, those same clients frequently return saying:
+
+> "The previous developers left us with... issues."
+
+These contracts become:
+
+### Legacy Rescue Contracts
+
+Higher difficulty.
+
+Higher rewards.
+
+Higher technical debt.
+
+---
+
+## Rival Meter
+
+Tracks your standing against Duartek.
+
+Possible outcomes:
+
+- Outperform them.
+- Lose contracts to them.
+- Hire their former employees.
+- Eventually drive them out of business.
+
+Or...
+
+Become just like them.
