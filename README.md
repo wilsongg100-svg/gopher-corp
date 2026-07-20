@@ -6,6 +6,14 @@
 
     make dev or make run
 
+## Story
+
+[Story](docs/STORY.md)
+
+## WIP Rules
+
+[Rules](docs/RULES.md)
+
 ## TODO
 
 Improve this readme
