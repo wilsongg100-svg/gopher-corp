@@ -1,25 +1,3 @@
-# 📑 Gopher Consultants Corp. — Game Design Document (Core Rules)
-
-## 🎮 Game Concept
-
-A management/strategy Tycoon game based on the **Go (Golang) ecosystem**.
-
-The player runs a software agency where developers are represented as **goroutines** working through tasks and channels.
-
-Go concepts become gameplay mechanics:
-
-- Deadlocks
-- Race conditions
-- Channel overflow
-- Garbage collection
-- Concurrency management
-
-The goal:
-
-> Build a successful software company without accidentally creating the same legacy nightmare you escaped from.
-
----
-
 # 🔁 Main Game Loop
 
 ## 1. Planning Phase
