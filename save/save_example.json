@@ -1,0 +1,50 @@
+{
+  "company": {
+    "name": "Gopher Consultants Corp.",
+    "cash": 4200,
+    "reputation": {
+      "startup": 12,
+      "corporate": 3,
+      "government": 0,
+      "oss": 25
+    },
+    "technicalDebt": 8,
+    "officeLevel": "coworking"
+  },
+  "workers": [
+    {
+      "id": "w1",
+      "name": "Gordon Gopher",
+      "role": "programmer",
+      "level": "senior",
+      "salaryPerSecond": 0.8,
+      "happiness": 76,
+      "trait": "perfectionist",
+      "status": "idle"
+    },
+    {
+      "id": "w2",
+      "name": "Rosie Byte",
+      "role": "designer",
+      "level": "junior",
+      "salaryPerSecond": 0.3,
+      "happiness": 42,
+      "trait": "extrovert",
+      "status": "working",
+      "assignedContractId": "c7"
+    }
+  ],
+  "activeContracts": [
+    {
+      "id": "c7",
+      "client": "PixelStart Inc.",
+      "category": "startup",
+      "budget": 1500,
+      "durationSeconds": 45,
+      "elapsedSeconds": 12,
+      "modifiers": ["crunch_time"],
+      "assignedWorkerIds": ["w2"]
+    }
+  ],
+  "lastSaved": "2026-07-19T14:32:00Z"
+}
