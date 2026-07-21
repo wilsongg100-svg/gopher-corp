@@ -14,7 +14,9 @@ func (m Model) updateDashboard(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	switch keyMsg.String() {
 	case "c":
-		m.CurrentScreen = ScreenContracts
+		if m.ContractBoardUnlocked {
+			m.CurrentScreen = ScreenContracts
+		}
 	case "esc":
 		m.CurrentScreen = ScreenMenu
 	case "q":
@@ -26,14 +28,23 @@ func (m Model) updateDashboard(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) viewDashboard() string {
-	content := TitleStyle.Render("📊 DASHBOARD") + "\n\n"
+	content := TitleStyle.Render(fmt.Sprintf("📊 DASHBOARD — %s", m.CompanyName)) + "\n\n"
 	content += fmt.Sprintf(
-		"Difficulty: %s\nCash: $%d\nTick Rate: %ds\n",
+		"Cash: €%d\nReputation: %d\nDifficulty: %s\n\n",
+		m.Cash,
+		m.Reputation,
 		m.GameConfig.Difficulty,
-		m.GameConfig.StartingCash,
-		m.GameConfig.TickIntervalSeconds,
 	)
-	content += HelpStyle.Render("\n[c] View Contracts   [esc] Back to Menu   [q] Quit")
+
+	content += MutedStyle.Render("Office:") + "\n"
+	content += renderOffice(m.TeamMembers)
+	content += "\n"
+
+	if m.ContractBoardUnlocked {
+		content += HelpStyle.Render("\n[c] View Contracts   [esc] Back to Menu   [q] Quit")
+	} else {
+		content += HelpStyle.Render("\nContract board locked — complete the tutorial first.\n[esc] Back to Menu   [q] Quit")
+	}
 
 	return BoxStyle.Render(content)
 }
