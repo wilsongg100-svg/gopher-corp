@@ -178,7 +178,7 @@ func generateTraits() []Trait {
 	// #nosec G404 -- trait generation does not require cryptographic randomness
 	result := make([]Trait, 0, count)
 
-	// Permutation list to prevent duplicates without infinite loops
+	// #nosec G404
 	perm := rand.Perm(len(traits))
 	for i := 0; i < count; i++ {
 		result = append(result, traits[perm[i]])
@@ -189,8 +189,10 @@ func generateTraits() []Trait {
 
 // GenerateHiddenTraits returns 1 hidden trait with a 30% probability
 func generateHiddenTraits() []Trait {
+	// #nosec G404
 	if rand.Intn(100) < 30 { // 30% chance
 		return []Trait{
+			// #nosec G404
 			hiddenTraits[rand.Intn(len(hiddenTraits))],
 		}
 	}

@@ -126,3 +126,35 @@ func TestWorker_TraitUniqueness(t *testing.T) {
 		}
 	}
 }
+
+func TestWorker_GetEffectiveStat(t *testing.T) {
+	w, err := worker.NewWorker("TestDev", worker.Role("Backend"), 2000)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	// Override base stats and traits for deterministic testing
+	w.Productivity = 50
+	w.Traits = []worker.Trait{
+		{
+			Name: "Perfectionist",
+			Effects: []worker.Effect{
+				{Stat: worker.StatProductivity, Value: -10},
+			},
+		},
+		{
+			Name: "Cowboy Coder",
+			Effects: []worker.Effect{
+				{Stat: worker.StatProductivity, Value: 25},
+			},
+		},
+	}
+
+	// Base 50 - 10 + 25 = 65
+	expected := 65
+	actual := w.GetEffectiveStat(worker.StatProductivity)
+
+	if actual != expected {
+		t.Errorf("expected effective productivity %d, got %d", expected, actual)
+	}
+}
