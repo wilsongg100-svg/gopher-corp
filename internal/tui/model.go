@@ -5,6 +5,9 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/wilsongg100-svg/gopher-corp/internal/config"
+	"github.com/wilsongg100-svg/gopher-corp/internal/event"
+	"github.com/wilsongg100-svg/gopher-corp/internal/ticket"
+	"github.com/wilsongg100-svg/gopher-corp/internal/worker"
 )
 
 // Screen identifies which "page" of the TUI is currently active.
@@ -18,6 +21,10 @@ const (
 	ScreenTutorial1
 	ScreenTutorial2
 	ScreenDashboard
+	ScreenOffice
+	ScreenActivity
+	ScreenProjects
+	ScreenMaintenance
 	ScreenContracts
 )
 
@@ -43,7 +50,7 @@ type Model struct {
 	CompanyName      string
 
 	// Position assignment screen state
-	TeamMembers    []TeamMember
+	TeamMembers    []*worker.Worker
 	PositionCursor int
 
 	// Tutorial screens state
@@ -54,6 +61,22 @@ type Model struct {
 	Cash                  int
 	Reputation            int
 	ContractBoardUnlocked bool
+
+	// Dashboard hub state
+	DashboardCursor  int
+	DashboardOptions []string
+
+	// Activity feed state
+	Events         []event.Event
+	ActivityScroll int
+
+	// Maintenance / ticket creation state
+	OldProjects        []oldProjectStub
+	MaintenanceCursor  int
+	InTicketCreation   bool
+	TicketWorkerCursor int
+	TicketMessage      string
+	Tickets            []ticket.Ticket
 }
 
 // NewModel builds the initial model, starting on the menu screen.
@@ -69,8 +92,14 @@ func NewModel(cfg *config.Config) Model {
 		CurrentScreen:    ScreenMenu,
 		MenuOptions:      []string{"New Game", "Continue", "Quit"},
 		CompanyNameInput: ti,
-		TeamMembers:      defaultTeamMembers(),
+		TeamMembers:      DefaultTeamMembers(),
 		Cash:             cfg.StartingCash,
+
+		DashboardOptions: []string{"Office", "Activity Feed", "Projects", "Maintenance", "Contracts", "Back to Menu"},
+
+		Events: mockEvents(),
+
+		OldProjects: defaultOldProjects(),
 	}
 }
 
@@ -102,6 +131,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.updateTutorial2(msg)
 	case ScreenDashboard:
 		return m.updateDashboard(msg)
+	case ScreenOffice:
+		return m.updateOffice(msg)
+	case ScreenActivity:
+		return m.updateActivity(msg)
+	case ScreenProjects:
+		return m.updateProjects(msg)
+	case ScreenMaintenance:
+		return m.updateMaintenance(msg)
 	case ScreenContracts:
 		return m.updateContracts(msg)
 	}
@@ -129,6 +166,14 @@ func (m Model) View() string {
 		return m.viewTutorial2()
 	case ScreenDashboard:
 		return m.viewDashboard()
+	case ScreenOffice:
+		return m.viewOffice()
+	case ScreenActivity:
+		return m.viewActivity()
+	case ScreenProjects:
+		return m.viewProjects()
+	case ScreenMaintenance:
+		return m.viewMaintenance()
 	case ScreenContracts:
 		return m.viewContracts()
 	default:
