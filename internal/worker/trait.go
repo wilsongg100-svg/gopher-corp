@@ -174,6 +174,7 @@ var hiddenTraits = []Trait{
 }
 
 func generateTraits() []Trait {
+	// #nosec G404
 	count := rand.Intn(2) + 1
 	// #nosec G404 -- trait generation does not require cryptographic randomness
 	result := make([]Trait, 0, count)
