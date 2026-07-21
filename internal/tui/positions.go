@@ -2,52 +2,46 @@ package tui
 
 import (
 	"fmt"
+	"log"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/wilsongg100-svg/gopher-corp/internal/worker"
 )
 
-// Role is a placeholder until the real worker domain package exists.
-type Role string
-
-const (
-	RoleProgrammer Role = "Programmer"
-	RoleDesigner   Role = "Designer"
-	RoleDevOps     Role = "DevOps"
-	RoleQA         Role = "QA"
-	RoleTechLead   Role = "Tech Lead"
-)
-
-var availableRoles = []Role{
-	RoleProgrammer,
-	RoleDesigner,
-	RoleDevOps,
-	RoleQA,
-	RoleTechLead,
+// List of available roles matching worker.Role
+var availableRoles = []worker.Role{
+	worker.RoleBackend,
+	worker.RoleFrontend,
+	worker.RoleDevOps,
+	worker.RoleQA,
+	worker.RoleLead,
 }
 
-// TeamMember is a lightweight TUI-only stub representing a founding
-// team member. Once internal/worker exists, this should be replaced
-// by real worker.Worker instances built from the choices made here.
-type TeamMember struct {
-	Name      string
-	Bio       string
-	RoleIndex int
+func DefaultTeamMembers() []*worker.Worker {
+	names := []string{"Player", "Peter", "Luis", "Asrino"}
+	team := make([]*worker.Worker, 0, len(names))
 
-	// Visual/status state for the dashboard office view.
-	// TODO: replace this whole struct with worker.Worker once the
-	// engine wires TeamMembers into the real domain package.
-	Happiness int    // 0-100
-	Status    string // "Working", "Idle", "BurnedOut", etc.
-}
-
-func defaultTeamMembers() []TeamMember {
-	return []TeamMember{
-		{Name: "You", Bio: "Five years of hard-fought industry scars.", Happiness: 70, Status: "Working"},
-		{Name: "Peter", Bio: "Fresh CS graduate. Perfectionist, slow but clean.", Happiness: 100, Status: "Working"},
-		{Name: "Luis", Bio: ".NET refugee. Fast with data, prone to over-engineering.", Happiness: 35, Status: "Working"},
-		{Name: "Asrino", Bio: "Angular survivor. Extremely fast, cuts corners.", Happiness: 45, Status: "Working"},
+	for _, name := range names {
+		w, err := worker.NewNpc(name)
+		if err != nil {
+			log.Printf("Error creating founding worker %s: %v", name, err)
+			continue
+		}
+		team = append(team, w)
 	}
+
+	return team
+}
+
+// helper to find where a worker's role currently sits in availableRoles
+func getRoleIndex(currentRole worker.Role) int {
+	for i, r := range availableRoles {
+		if r == currentRole {
+			return i
+		}
+	}
+	return 0
 }
 
 func (m Model) updatePositions(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -66,17 +60,22 @@ func (m Model) updatePositions(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.PositionCursor++
 		}
 	case "left", "h":
-		member := &m.TeamMembers[m.PositionCursor]
-		member.RoleIndex--
-		if member.RoleIndex < 0 {
-			member.RoleIndex = len(availableRoles) - 1
+		member := m.TeamMembers[m.PositionCursor]
+		currentIndex := getRoleIndex(member.Role)
+
+		nextIndex := currentIndex - 1
+		if nextIndex < 0 {
+			nextIndex = len(availableRoles) - 1
 		}
+		member.Role = availableRoles[nextIndex]
+
 	case "right", "l":
-		member := &m.TeamMembers[m.PositionCursor]
-		member.RoleIndex++
-		if member.RoleIndex >= len(availableRoles) {
-			member.RoleIndex = 0
-		}
+		member := m.TeamMembers[m.PositionCursor]
+		currentIndex := getRoleIndex(member.Role)
+
+		nextIndex := (currentIndex + 1) % len(availableRoles)
+		member.Role = availableRoles[nextIndex]
+
 	case "enter":
 		m.CurrentScreen = ScreenTutorial1
 	case "esc":
@@ -103,17 +102,27 @@ func (m Model) viewPositions() string {
 			nameStyle = SelectedStyle
 		}
 
-		role := availableRoles[member.RoleIndex]
+		// Pull biography details from worker traits or show role/level stats
+		bio := formatWorkerBio(member)
+
 		b.WriteString(fmt.Sprintf(
 			"%s%-8s [%s]\n    %s\n\n",
 			cursor,
 			nameStyle.Render(member.Name),
-			role,
-			MutedStyle.Render(member.Bio),
+			member.Role,
+			MutedStyle.Render(bio),
 		))
 	}
 
 	b.WriteString(HelpStyle.Render("↑/↓ select member • ←/→ change role • enter: confirm team • esc: back"))
 
 	return BoxStyle.Render(b.String())
+}
+
+// Helper to format worker traits or background for the TUI subtext
+func formatWorkerBio(w *worker.Worker) string {
+	if len(w.Traits) > 0 {
+		return fmt.Sprintf("%s — %s", w.Traits[0].Name, w.Traits[0].Description)
+	}
+	return fmt.Sprintf("Level: %s | XP: %d | Salary: $%d", w.Level, w.XP, w.Salary)
 }

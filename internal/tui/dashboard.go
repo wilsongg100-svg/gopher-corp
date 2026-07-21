@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -13,9 +14,30 @@ func (m Model) updateDashboard(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 
 	switch keyMsg.String() {
-	case "c":
-		if m.ContractBoardUnlocked {
-			m.CurrentScreen = ScreenContracts
+	case "up", "k":
+		if m.DashboardCursor > 0 {
+			m.DashboardCursor--
+		}
+	case "down", "j":
+		if m.DashboardCursor < len(m.DashboardOptions)-1 {
+			m.DashboardCursor++
+		}
+	case "enter":
+		switch m.DashboardOptions[m.DashboardCursor] {
+		case "Office":
+			m.CurrentScreen = ScreenOffice
+		case "Activity Feed":
+			m.CurrentScreen = ScreenActivity
+		case "Projects":
+			m.CurrentScreen = ScreenProjects
+		case "Maintenance":
+			m.CurrentScreen = ScreenMaintenance
+		case "Contracts":
+			if m.ContractBoardUnlocked {
+				m.CurrentScreen = ScreenContracts
+			}
+		case "Back to Menu":
+			m.CurrentScreen = ScreenMenu
 		}
 	case "esc":
 		m.CurrentScreen = ScreenMenu
@@ -28,23 +50,27 @@ func (m Model) updateDashboard(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) viewDashboard() string {
-	content := TitleStyle.Render(fmt.Sprintf("📊 DASHBOARD — %s", m.CompanyName)) + "\n\n"
-	content += fmt.Sprintf(
-		"Cash: €%d\nReputation: %d\nDifficulty: %s\n\n",
-		m.Cash,
-		m.Reputation,
-		m.GameConfig.Difficulty,
-	)
+	var b strings.Builder
 
-	content += MutedStyle.Render("Office:") + "\n"
-	content += renderOffice(m.TeamMembers)
-	content += "\n"
+	b.WriteString(TitleStyle.Render(fmt.Sprintf("📊 DASHBOARD — %s", m.CompanyName)))
+	b.WriteString("\n\n")
+	b.WriteString(fmt.Sprintf("Cash: €%d    Reputation: %d\n\n", m.Cash, m.Reputation))
 
-	if m.ContractBoardUnlocked {
-		content += HelpStyle.Render("\n[c] View Contracts   [esc] Back to Menu   [q] Quit")
-	} else {
-		content += HelpStyle.Render("\nContract board locked — complete the tutorial first.\n[esc] Back to Menu   [q] Quit")
+	for i, option := range m.DashboardOptions {
+		cursor := "  "
+		style := MutedStyle
+		label := option
+		if option == "Contracts" && !m.ContractBoardUnlocked {
+			label += " (locked)"
+		}
+		if i == m.DashboardCursor {
+			cursor = "> "
+			style = SelectedStyle
+		}
+		b.WriteString(fmt.Sprintf("%s%s\n", cursor, style.Render(label)))
 	}
 
-	return BoxStyle.Render(content)
+	b.WriteString(HelpStyle.Render("\n↑/↓ navigate • enter: select • esc: back to Menu • q: quit"))
+
+	return BoxStyle.Render(b.String())
 }
