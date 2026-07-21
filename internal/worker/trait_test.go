@@ -6,7 +6,6 @@ import (
 	"github.com/wilsongg100-svg/gopher-corp/internal/worker"
 )
 
-// TestGenerateTraits_CountAndUniqueness checks that generated traits are always 1-2 items and unique
 func TestGenerateTraits_CountAndUniqueness(t *testing.T) {
 	for i := 0; i < 500; i++ {
 		w, err := worker.NewWorker("TraitTester", worker.Role("Backend"), 2000)
@@ -30,7 +29,6 @@ func TestGenerateTraits_CountAndUniqueness(t *testing.T) {
 	}
 }
 
-// TestGenerateHiddenTraits_Probability checks that hidden traits trigger near the 30% mark
 func TestGenerateHiddenTraits_Probability(t *testing.T) {
 	iterations := 2000
 	hiddenCount := 0
@@ -53,7 +51,6 @@ func TestGenerateHiddenTraits_Probability(t *testing.T) {
 	}
 }
 
-// TestUniqueStoryTraits verifies story traits can be attached to custom character profiles
 func TestUniqueStoryTraits(t *testing.T) {
 	luis, err := worker.NewWorker("Luis", worker.Role("Backend"), 2800)
 	if err != nil {
