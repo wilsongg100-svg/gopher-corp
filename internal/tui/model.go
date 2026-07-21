@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/wilsongg100-svg/gopher-corp/internal/config"
@@ -11,6 +12,11 @@ type Screen int
 
 const (
 	ScreenMenu Screen = iota
+	ScreenStory
+	ScreenCompanyName
+	ScreenPositions
+	ScreenTutorial1
+	ScreenTutorial2
 	ScreenDashboard
 	ScreenContracts
 )
@@ -27,23 +33,53 @@ type Model struct {
 	// Menu screen state
 	MenuCursor  int
 	MenuOptions []string
+	MenuMessage string
+
+	// Story screen state
+	StoryPageIndex int
+
+	// Company naming screen state
+	CompanyNameInput textinput.Model
+	CompanyName      string
+
+	// Position assignment screen state
+	TeamMembers    []TeamMember
+	PositionCursor int
+
+	// Tutorial screens state
+	Tutorial1PageIndex int
+	Tutorial2PageIndex int
+
+	// Company progress, fed by tutorials/contracts
+	Cash                  int
+	Reputation            int
+	ContractBoardUnlocked bool
 }
 
 // NewModel builds the initial model, starting on the menu screen.
 func NewModel(cfg *config.Config) Model {
+	ti := textinput.New()
+	ti.Placeholder = "Gopher Consultants Corp."
+	ti.CharLimit = 40
+	ti.Width = 40
+	ti.Focus()
+
 	return Model{
-		GameConfig:    cfg,
-		CurrentScreen: ScreenMenu,
-		MenuOptions:   []string{"New Game", "Quit"},
+		GameConfig:       cfg,
+		CurrentScreen:    ScreenMenu,
+		MenuOptions:      []string{"New Game", "Continue", "Quit"},
+		CompanyNameInput: ti,
+		TeamMembers:      defaultTeamMembers(),
+		Cash:             cfg.StartingCash,
 	}
 }
 
 func (m Model) Init() tea.Cmd {
-	return nil // game tick command will be wired in here later
+	return textinput.Blink
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	// Global keys that apply no matter which screen we're on.
+	// Global key that applies no matter which screen we're on.
 	if keyMsg, ok := msg.(tea.KeyMsg); ok {
 		if keyMsg.String() == "ctrl+c" {
 			m.Quitting = true
@@ -54,6 +90,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m.CurrentScreen {
 	case ScreenMenu:
 		return m.updateMenu(msg)
+	case ScreenStory:
+		return m.updateStory(msg)
+	case ScreenCompanyName:
+		return m.updateCompanyName(msg)
+	case ScreenPositions:
+		return m.updatePositions(msg)
+	case ScreenTutorial1:
+		return m.updateTutorial1(msg)
+	case ScreenTutorial2:
+		return m.updateTutorial2(msg)
 	case ScreenDashboard:
 		return m.updateDashboard(msg)
 	case ScreenContracts:
@@ -71,6 +117,16 @@ func (m Model) View() string {
 	switch m.CurrentScreen {
 	case ScreenMenu:
 		return m.viewMenu()
+	case ScreenStory:
+		return m.viewStory()
+	case ScreenCompanyName:
+		return m.viewCompanyName()
+	case ScreenPositions:
+		return m.viewPositions()
+	case ScreenTutorial1:
+		return m.viewTutorial1()
+	case ScreenTutorial2:
+		return m.viewTutorial2()
 	case ScreenDashboard:
 		return m.viewDashboard()
 	case ScreenContracts:
