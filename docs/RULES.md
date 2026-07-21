@@ -912,6 +912,295 @@ Their motto:
 >
 > Just good code."
 
+# 🎤 Job Interview System
+
+As the company grows, new candidates will apply for open positions.
+
+The player must decide whether to:
+
+- Hire
+- Reject
+- Negotiate Salary
+
+A bad hire can cost money, morale, and productivity.
+
+A great hire can transform the company.
+
+---
+
+## 📄 Candidate Profile
+
+Every candidate has visible stats:
+
+- Experience Level
+- Expected Salary
+- Main Specialization
+- Personality Traits
+
+Example:
+
+Name: Ricardo
+
+Level: Mid-Level
+
+Specialization:
+Backend (Go)
+
+Salary Expectation:
+€2,200/month
+
+Traits:
+
+- Perfectionist
+- Introvert
+
+```
+
+---
+
+## ❓ Interview Questions
+
+Before hiring, the player may ask questions.
+
+Each answer reveals hidden information.
+
+Examples:
+
+### "Tell us about yourself."
+
+May reveal:
+
+- Burnout
+- Confidence
+- Hidden traits
+
+---
+
+### "What is your biggest weakness?"
+
+Possible answers:
+
+> "Sometimes I spend too much time perfecting code."
+
+Hidden Trait:
+
+```
+
+Perfectionist
+
+```
+
+or
+
+> "I tend to over-engineer things."
+
+Hidden Trait:
+
+```
+
+Technical Debt Generator
+
+```
+
+---
+
+### "Describe a difficult project."
+
+May reveal:
+
+- Experience
+- Skill level
+- Honesty
+
+---
+
+## 🎭 Hidden Traits
+
+Not all traits are visible.
+
+Examples:
+
+### Positive
+
+- Fast Learner
+- Team Player
+- Mentor
+- Reliable
+- Documentation Lover
+
+### Negative
+
+- Job Hopper
+- Burnout Risk
+- Meeting Hater
+- Legacy Addict
+- Cowboy Coder
+
+---
+
+## 🚩 Red Flags
+
+Sometimes candidates say suspicious things.
+
+Example:
+
+> "I rewrote our entire production system over a weekend without telling anyone."
+
+Possible trait:
+
+```
+
+Cowboy Coder
+
+```
+
+---
+
+Example:
+
+> "Documentation is for people who don't understand the code."
+
+Possible trait:
+
+```
+
+Documentation Hater
+
+```
+
+---
+
+## 💰 Salary Negotiation
+
+The player may:
+
+### Accept
+
+Candidate joins.
+
+---
+
+### Offer Less
+
+Possible outcomes:
+
+- Candidate accepts.
+- Candidate refuses.
+
+---
+
+### Offer More
+
+Improves happiness when hired.
+
+Costs more money.
+
+---
+
+## 🤥 Fake CV Event
+
+Rare event.
+
+A candidate exaggerates their skills.
+
+Claims:
+
+```
+
+Senior Go Developer
+
+```
+
+Reality:
+
+```
+
+Watched 4 YouTube videos.
+
+```
+
+Discovery happens later through performance.
+
+---
+
+## ⭐ Rare Legendary Candidates
+
+Very rare applicants.
+
+Examples:
+
+### Open Source Wizard
+
+Benefits:
+
+- Huge productivity
+- Reputation boost
+
+---
+
+### Startup Veteran
+
+Benefits:
+
+- Better project estimates
+- Less technical debt
+
+---
+
+### DevOps Sage
+
+Benefits:
+
+- Reduces outages
+- Faster deployments
+
+---
+
+## 😂 Meme Candidates
+
+Rare joke applicants.
+
+### "10x Developer"
+
+Claims:
+
+> "I work ten times faster than everyone."
+
+Possible outcomes:
+
+- Actually a genius.
+- Completely useless.
+
+50/50 chance.
+
+---
+
+### AI Prompt Engineer
+
+Claims:
+
+> "I don't write code. I write prompts."
+
+Could be:
+
+- Amazing.
+- Disaster.
+
+Nobody knows.
+Extra Fun Mechanic: Interview Accuracy
+
+Early game, you're bad at judging people.
+
+Interview Accuracy: 40%
+
+As the company grows:
+
+Tech Leads improve hiring.
+HR specialists unlock.
+Better interviews reveal more hidden traits.
+
+This prevents hiring from becoming a simple "pick highest stats" system and makes it feel more like running a real software company.
+
 ## 📚 8. Recommended Go Libraries
 
 ### Terminal Interface (TUI)
@@ -954,3 +1243,4 @@ Their motto:
 3. Write tests to validate that the game is "fair" in numbers before spending time on UI.
 4. Bring in `bubbletea` + `lipgloss` only after the engine is stable.
 5. Add depth (happiness, technical debt, concurrency events) in layers, testing the _fun factor_ at each new layer.
+```
