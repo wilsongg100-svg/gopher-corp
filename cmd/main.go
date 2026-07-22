@@ -10,8 +10,12 @@ import (
 	"github.com/wilsongg100-svg/gopher-corp/internal/tui"
 )
 
+func newAppConfig() (*config.Config, error) {
+	return config.NewConfig(config.DifficultyNormal, 500, 5, "./saves")
+}
+
 func main() {
-	cfg, err := config.NewConfig(config.DifficultyNormal, 500, 5, "./saves")
+	cfg, err := newAppConfig()
 	if err != nil {
 		log.Fatalf("Invalid configuration: %v", err)
 	}

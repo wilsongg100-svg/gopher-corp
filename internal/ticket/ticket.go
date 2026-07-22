@@ -25,7 +25,6 @@ const (
 
 var ErrEmptyTitle = errors.New("ticket title cannot be empty")
 
-// Ticket is a maintenance request tied to an already-delivered project.
 type Ticket struct {
 	ID             uuid.UUID
 	ProjectName    string
@@ -49,13 +48,11 @@ func NewTicket(projectName, title string, priority Priority) (*Ticket, error) {
 	}, nil
 }
 
-// Assign hands the ticket to a worker and moves it into progress.
 func (t *Ticket) Assign(workerID uuid.UUID) {
 	t.AssignedWorker = &workerID
 	t.Status = StatusInProgress
 }
 
-// Resolve marks the ticket as done.
 func (t *Ticket) Resolve() {
 	t.Status = StatusDone
 }
