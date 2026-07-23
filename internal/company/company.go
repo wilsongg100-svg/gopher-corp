@@ -11,8 +11,9 @@ import (
 )
 
 var (
-	ErrEmptyName    = errors.New("company name cannot be empty")
-	ErrNegativeCash = errors.New("Cannot start a company with negative cash")
+	ErrEmptyName          = errors.New("company name cannot be empty")
+	ErrNegativeCash       = errors.New("company cash cannot be negative")
+	ErrInvalidOfficeLevel = errors.New("invalid office level")
 )
 
 type Company struct {
@@ -24,7 +25,7 @@ type Company struct {
 	TechnicalDebt int
 	OfficeLevel   OfficeLevel
 
-	Workers []worker.Worker
+	Workers []*worker.Worker
 
 	OpenContracts   []contract.Contract
 	ActiveContracts []contract.Contract
@@ -39,7 +40,7 @@ func NewCompany(
 	name string,
 	cash int,
 	officeLevel OfficeLevel,
-	workers []worker.Worker,
+	workers []*worker.Worker,
 ) (*Company, error) {
 	if name == "" {
 		return nil, ErrEmptyName
@@ -49,11 +50,12 @@ func NewCompany(
 		return nil, ErrNegativeCash
 	}
 
-	switch officeLevel {
-	case OfficeGarage, OfficeCoworking:
-		// valid
-	default:
-		officeLevel = OfficeGarage
+	if !officeLevel.IsValid() {
+		return nil, ErrInvalidOfficeLevel
+	}
+
+	if workers == nil {
+		workers = make([]*worker.Worker, 0)
 	}
 
 	return &Company{
@@ -80,4 +82,13 @@ func NewCompany(
 
 		FoundedAt: time.Now(),
 	}, nil
+}
+
+func (o OfficeLevel) IsValid() bool {
+	switch o {
+	case OfficeGarage, OfficeCoworking:
+		return true
+	default:
+		return false
+	}
 }

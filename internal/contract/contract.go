@@ -2,6 +2,7 @@ package contract
 
 import (
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,8 +13,12 @@ var (
 	ErrEmptyClient           = errors.New("client cannot be empty")
 	ErrInvalidBudget         = errors.New("budget must be greater than zero")
 	ErrInvalidDuration       = errors.New("duration must be greater than zero")
+	ErrEmptyRequirements     = errors.New("requirements cannot be empty")
 	ErrContractCompleted     = errors.New("contract already completed")
+	ErrContractNotActive     = errors.New("contract is not active")
+	ErrContractNotOpen       = errors.New("contract is not open")
 	ErrWorkerAlreadyAssigned = errors.New("worker already assigned")
+	ErrMaxWorkersReached     = errors.New("contract worker limit reached")
 )
 
 type Requirement struct {
@@ -38,12 +43,12 @@ type Contract struct {
 	Modifiers []Modifier
 	Status    Status
 
-	ReputationReward int
-
+	ReputationReward         int
 	MaintenanceHoursPerMonth int
 
-	CreatedAt time.Time
-	StartedAt time.Time
+	CreatedAt   time.Time
+	StartedAt   time.Time
+	CompletedAt time.Time
 }
 
 func NewContract(
@@ -56,13 +61,14 @@ func NewContract(
 	if client == "" {
 		return nil, ErrEmptyClient
 	}
-
 	if budget <= 0 {
 		return nil, ErrInvalidBudget
 	}
-
 	if durationSeconds <= 0 {
 		return nil, ErrInvalidDuration
+	}
+	if len(requirements) == 0 {
+		return nil, ErrEmptyRequirements
 	}
 
 	return &Contract{
@@ -76,38 +82,86 @@ func NewContract(
 		ElapsedSeconds:  0,
 
 		Requirements:      requirements,
-		AssignedWorkerIDs: []uuid.UUID{},
+		AssignedWorkerIDs: make([]uuid.UUID, 0),
 
-		Modifiers: []Modifier{},
+		Modifiers: make([]Modifier, 0),
 		Status:    StatusOpen,
 
 		ReputationReward:         10,
 		MaintenanceHoursPerMonth: 0,
 
 		CreatedAt: time.Now(),
-		StartedAt: time.Time{},
 	}, nil
 }
 
+func (c *Contract) TotalRequiredWorkers() int {
+	total := 0
+	for _, req := range c.Requirements {
+		total += req.Count
+	}
+	return total
+}
+
 func (c *Contract) AssignWorker(workerID uuid.UUID) error {
-	if c.Status == StatusCompleted {
+	if c.Status == StatusCompleted || c.Status == StatusFailed {
 		return ErrContractCompleted
 	}
 
-	// Avoid duplicate workers
-	for _, id := range c.AssignedWorkerIDs {
-		if id == workerID {
-			return ErrWorkerAlreadyAssigned
-		}
+	if slices.Contains(c.AssignedWorkerIDs, workerID) {
+		return ErrWorkerAlreadyAssigned
+	}
+
+	if len(c.AssignedWorkerIDs) >= c.TotalRequiredWorkers() {
+		return ErrMaxWorkersReached
 	}
 
 	c.AssignedWorkerIDs = append(c.AssignedWorkerIDs, workerID)
+	return nil
+}
 
-	// First worker starts the contract
-	if c.Status == StatusOpen {
-		c.Status = StatusActive
-		c.StartedAt = time.Now()
+func (c *Contract) Start() error {
+	if c.Status != StatusOpen {
+		return ErrContractNotOpen
+	}
+	c.Status = StatusActive
+	c.StartedAt = time.Now()
+	return nil
+}
+
+// Tick advances contract time during game loop execution.
+// Returns true when the contract duration is reached.
+func (c *Contract) Tick(deltaSeconds int) bool {
+	if c.Status != StatusActive {
+		return false
 	}
 
+	c.ElapsedSeconds += deltaSeconds
+	if c.ElapsedSeconds >= c.DurationSeconds {
+		c.ElapsedSeconds = c.DurationSeconds
+		c.Status = StatusCompleted
+		return true
+	}
+
+	return false
+}
+
+func (c *Contract) Fail() error {
+	if c.Status != StatusActive {
+		return ErrContractNotActive
+	}
+	c.Status = StatusFailed
 	return nil
+}
+
+func (c *Contract) Done() error {
+	if c.Status != StatusActive {
+		return ErrContractNotActive
+	}
+	c.Status = StatusCompleted
+	c.CompletedAt = time.Now()
+	return nil
+}
+
+func (c *Contract) IsOnMaintenance() bool {
+	return c.Status == StatusCompleted && c.MaintenanceHoursPerMonth > 0
 }

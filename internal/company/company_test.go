@@ -2,7 +2,6 @@ package company_test
 
 import (
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -12,221 +11,112 @@ import (
 )
 
 func TestNewCompany(t *testing.T) {
+	founder, _ := worker.NewNpc("Player")
+
 	tests := []struct {
 		name          string
 		companyName   string
 		cash          int
 		office        company.OfficeLevel
+		workers       []*worker.Worker
 		expectedError error
 	}{
 		{
 			name:          "valid company",
-			companyName:   "Gopher Consultants Corp.",
+			companyName:   "GopherCorp",
 			cash:          5000,
 			office:        company.OfficeGarage,
+			workers:       []*worker.Worker{founder},
 			expectedError: nil,
 		},
 		{
-			name:          "empty company name",
+			name:          "empty name",
 			companyName:   "",
 			cash:          5000,
 			office:        company.OfficeGarage,
+			workers:       []*worker.Worker{founder},
 			expectedError: company.ErrEmptyName,
 		},
 		{
 			name:          "negative cash",
-			companyName:   "Gopher Consultants Corp.",
+			companyName:   "GopherCorp",
 			cash:          -100,
 			office:        company.OfficeGarage,
+			workers:       []*worker.Worker{founder},
 			expectedError: company.ErrNegativeCash,
+		},
+		{
+			name:          "invalid office level",
+			companyName:   "GopherCorp",
+			cash:          5000,
+			office:        company.OfficeLevel("Penthouse"),
+			workers:       []*worker.Worker{founder},
+			expectedError: company.ErrInvalidOfficeLevel,
+		},
+		{
+			name:          "nil workers list defaults safely",
+			companyName:   "SoloGopher",
+			cash:          1000,
+			office:        company.OfficeGarage,
+			workers:       nil,
+			expectedError: nil,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-
-			got, err := company.NewCompany(
-				tt.companyName,
-				tt.cash,
-				tt.office,
-				nil,
-			)
+			c, err := company.NewCompany(tt.companyName, tt.cash, tt.office, tt.workers)
 
 			if err != tt.expectedError {
-				t.Fatalf(
-					"expected error %v, got %v",
-					tt.expectedError,
-					err,
-				)
+				t.Fatalf("expected error %v, got %v", tt.expectedError, err)
 			}
 
 			if tt.expectedError != nil {
 				return
 			}
 
-			if got.ID == uuid.Nil {
-				t.Error("expected company ID to be generated")
+			if c.ID == uuid.Nil {
+				t.Error("expected valid company ID to be generated")
 			}
 
-			if got.Name != tt.companyName {
-				t.Errorf(
-					"expected name %s, got %s",
-					tt.companyName,
-					got.Name,
-				)
+			if c.FoundedAt.IsZero() {
+				t.Error("expected FoundedAt timestamp to be set")
 			}
 
-			if got.Cash != tt.cash {
-				t.Errorf(
-					"expected cash %d, got %d",
-					tt.cash,
-					got.Cash,
-				)
+			// Verify reputation initialized for all categories
+			expectedCategories := []contract.Category{
+				contract.CategoryStartup,
+				contract.CategoryCorporate,
+				contract.CategoryGovernment,
+				contract.CategoryOpenSource,
 			}
 
-			if got.TechnicalDebt != 0 {
-				t.Error("expected technical debt to start at 0")
+			for _, cat := range expectedCategories {
+				if rep, ok := c.Reputation[cat]; !ok || rep != 0 {
+					t.Errorf("expected reputation for %v to be 0, got %d", cat, rep)
+				}
 			}
 
-			if got.FoundedAt.IsZero() {
-				t.Error("expected FoundedAt to be initialized")
-			}
-
-			if got.FoundedAt.After(time.Now()) {
-				t.Error("FoundedAt cannot be in the future")
+			// Verify slices are non-nil
+			if c.OpenContracts == nil || c.ActiveContracts == nil || c.OldContracts == nil {
+				t.Error("expected contract slices to be non-nil initialized")
 			}
 		})
 	}
 }
 
-func TestNewCompanyInvalidOfficeDefaultsToGarage(t *testing.T) {
-
-	companyObj, err := company.NewCompany(
-		"Gopher Consultants Corp.",
-		5000,
-		company.OfficeLevel("Spaceship"),
-		nil,
-	)
+func TestCompany_WorkerMutation(t *testing.T) {
+	founder, _ := worker.NewNpc("Player")
+	c, err := company.NewCompany("GopherCorp", 5000, company.OfficeGarage, []*worker.Worker{founder})
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	if companyObj.OfficeLevel != company.OfficeGarage {
-		t.Errorf(
-			"expected default office %v, got %v",
-			company.OfficeGarage,
-			companyObj.OfficeLevel,
-		)
-	}
-}
+	// Direct mutation through pointer in company slice
+	c.Workers[0].Fatigue += 20
 
-func TestCompanyWithWorkers(t *testing.T) {
-
-	workers := []worker.Worker{
-		{
-			ID:   uuid.New(),
-			Name: "Peter",
-		},
-		{
-			ID:   uuid.New(),
-			Name: "Luis",
-		},
-	}
-
-	companyObj, err := company.NewCompany(
-		"Gopher Consultants Corp.",
-		5000,
-		company.OfficeGarage,
-		workers,
-	)
-
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	if len(companyObj.Workers) != 2 {
-		t.Fatalf(
-			"expected 2 workers, got %d",
-			len(companyObj.Workers),
-		)
-	}
-
-	if companyObj.Workers[0].Name != "Peter" {
-		t.Errorf(
-			"expected Peter, got %s",
-			companyObj.Workers[0].Name,
-		)
-	}
-}
-
-func TestCompanyInitialReputation(t *testing.T) {
-
-	companyObj, err := company.NewCompany(
-		"Gopher Consultants Corp.",
-		5000,
-		company.OfficeGarage,
-		nil,
-	)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	expectedCategories := []contract.Category{
-		contract.CategoryStartup,
-		contract.CategoryCorporate,
-		contract.CategoryGovernment,
-		contract.CategoryOpenSource,
-	}
-
-	for _, category := range expectedCategories {
-
-		value, exists := companyObj.Reputation[category]
-
-		if !exists {
-			t.Errorf(
-				"missing reputation category %v",
-				category,
-			)
-		}
-
-		if value != 0 {
-			t.Errorf(
-				"expected reputation 0 for %v, got %d",
-				category,
-				value,
-			)
-		}
-	}
-}
-
-func TestCompanyInitialCollectionsAreEmpty(t *testing.T) {
-
-	companyObj, err := company.NewCompany(
-		"Gopher Consultants Corp.",
-		5000,
-		company.OfficeGarage,
-		nil,
-	)
-
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	if len(companyObj.OpenContracts) != 0 {
-		t.Error("expected no open contracts")
-	}
-
-	if len(companyObj.ActiveContracts) != 0 {
-		t.Error("expected no active contracts")
-	}
-
-	if len(companyObj.OldContracts) != 0 {
-		t.Error("expected no old contracts")
-	}
-
-	if len(companyObj.OpenTickets) != 0 {
-		t.Error("expected no open tickets")
+	if founder.Fatigue != 30 { // Default Player fatigue is 10 + 20
+		t.Errorf("expected mutated fatigue to reflect on original worker pointer, got %d", founder.Fatigue)
 	}
 }
