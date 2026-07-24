@@ -27,8 +27,6 @@ func (e Event) String() string {
 	return fmt.Sprintf("[%s] (%s) %s", ts.Format("15:04:05"), e.Type, e.Message)
 }
 
-// --- Helper Constructors for Every Event Type ---
-
 func NewPRSubmitted(author string) Event {
 	return New(TypePRSubmitted, fmt.Sprintf("%s submitted a new PR.", author))
 }

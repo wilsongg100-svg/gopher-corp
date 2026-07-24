@@ -8,8 +8,6 @@ import (
 	"github.com/wilsongg100-svg/gopher-corp/internal/worker"
 )
 
-// --- Construction & validation ---
-
 func TestNewWorker_Validation(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -80,10 +78,8 @@ func TestNewWorker_Validation(t *testing.T) {
 	}
 }
 
-// --- Stat/field generation on creation ---
-
 func TestNewWorker_StatRanges(t *testing.T) {
-	// Run multiple iterations to thoroughly cover random generation.
+
 	const iterations = 200
 
 	validLevels := map[worker.Level]bool{
@@ -149,11 +145,6 @@ func TestNewWorker_InitialState(t *testing.T) {
 	}
 }
 
-// generateLevel is unexported, so we exercise it indirectly through
-// NewWorker. With these odds (50/35/13/2), the chance every one of 2000
-// trials skips the rarest bucket (Lead, 2%) is astronomically small
-// (~2e-18), so this is a safe, non-flaky sanity check that all four
-// levels are actually reachable.
 func TestNewWorker_LevelDistribution_CoversAllLevels(t *testing.T) {
 	const iterations = 2000
 	seen := map[worker.Level]bool{}
@@ -200,8 +191,6 @@ func TestWorker_TraitUniqueness(t *testing.T) {
 	}
 }
 
-// --- GetEffectiveStat ---
-
 func TestWorker_GetEffectiveStat_AppliesTraitModifiers(t *testing.T) {
 	w, err := worker.NewWorker("TestDev", worker.RoleBackend, 2000)
 	if err != nil {
@@ -216,7 +205,6 @@ func TestWorker_GetEffectiveStat_AppliesTraitModifiers(t *testing.T) {
 		{Name: "Cowboy Coder", Effects: []worker.Effect{{Stat: worker.StatProductivity, Value: 25}}},
 	}
 
-	// Base 50 - 10 (Traits) + 25 (HiddenTraits) = 65
 	const expected = 65
 	if actual := w.GetEffectiveStat(worker.StatProductivity); actual != expected {
 		t.Errorf("expected effective productivity %d, got %d", expected, actual)
@@ -279,8 +267,6 @@ func TestWorker_GetEffectiveStat_ProductivityFloorsAtZero(t *testing.T) {
 	}
 }
 
-// --- Status & Traits mutation ---
-
 func TestWorker_ChangeStatus(t *testing.T) {
 	w, err := worker.NewWorker("StatusTester", worker.RoleQA, 1000)
 	if err != nil {
@@ -299,7 +285,7 @@ func TestWorker_AddTrait_IgnoresDuplicates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	w.Traits = nil // start from a known, empty state
+	w.Traits = nil
 
 	newTrait := worker.Trait{Name: "Mentor"}
 	w.AddTrait(newTrait)
@@ -308,14 +294,12 @@ func TestWorker_AddTrait_IgnoresDuplicates(t *testing.T) {
 		t.Fatalf("expected trait to be added, got %+v", w.Traits)
 	}
 
-	w.AddTrait(newTrait) // duplicate, should be a no-op
+	w.AddTrait(newTrait)
 
 	if len(w.Traits) != 1 {
 		t.Errorf("expected duplicate trait to be ignored, got %d traits", len(w.Traits))
 	}
 }
-
-// --- XP / leveling / promotion ---
 
 func TestWorker_GainXP_IgnoresNonPositiveAmounts(t *testing.T) {
 	w, err := worker.NewWorker("XPTester", worker.RoleQA, 1000)
@@ -370,9 +354,6 @@ func TestWorker_GainXP_JumpsMultipleLevelsInOneGain(t *testing.T) {
 	w.Level = worker.Junior
 	w.XP = 0
 
-	// Enough XP to clear every threshold at once, assuming thresholds
-	// are increasing (Mid < Senior < Lead), which matches checkLevelUp's
-	// sequential switch logic.
 	w.GainXP(worker.XPThresholdLead)
 
 	if w.Level != worker.Lead {
@@ -403,7 +384,7 @@ func TestWorker_Promotion_AppliesStatAndSalaryBoosts(t *testing.T) {
 	if w.CodeQuality != 60 {
 		t.Errorf("expected code quality +10, got %d", w.CodeQuality)
 	}
-	if w.Happiness != 100 { // 90 + 15, capped at 100
+	if w.Happiness != 100 {
 		t.Errorf("expected happiness capped at 100, got %d", w.Happiness)
 	}
 	if want := int(1000 * 1.35); w.Salary != want {
@@ -443,7 +424,7 @@ func TestWorker_GainXP_AtMaxLevel_DoesNothingFurther(t *testing.T) {
 	w.XP = 0
 	salaryBefore := w.Salary
 
-	w.GainXP(999999) // an amount that would blow past any real threshold
+	w.GainXP(999999)
 
 	if w.Level != worker.Lead {
 		t.Errorf("expected level to remain Lead, got %v", w.Level)

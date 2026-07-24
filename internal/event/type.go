@@ -14,7 +14,7 @@ const (
 	TypeContractWon  Type = "contract_won"
 	TypeContractDone Type = "contract_done"
 
-	// Chaos & Office Humor
+	// Chaos
 	TypeCoffeeSpilled      Type = "coffee_spilled"
 	TypeStagingNuked       Type = "staging_nuked"
 	TypeRubberDuckMoment   Type = "rubber_duck_moment"

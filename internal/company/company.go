@@ -3,6 +3,7 @@ package company
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,13 +13,15 @@ import (
 )
 
 var (
-	ErrEmptyName          = errors.New("company name cannot be empty")
-	ErrNegativeCash       = errors.New("company cash cannot be negative")
-	ErrInvalidOfficeLevel = errors.New("invalid office level")
-	ErrContractNotFound   = errors.New("contract not found")
-	ErrWorkerNotFound     = errors.New("worker not found in company")
-	ErrWorkerAlreadyHired = errors.New("worker is already hired")
-	ErrNilWorker          = errors.New("cannot hire nil worker")
+	ErrEmptyName           = errors.New("company name cannot be empty")
+	ErrNegativeCash        = errors.New("company cash cannot be negative")
+	ErrInvalidOfficeLevel  = errors.New("invalid office level")
+	ErrContractNotFound    = errors.New("contract not found")
+	ErrWorkerNotFound      = errors.New("worker not found in company")
+	ErrWorkerAlreadyHired  = errors.New("worker is already hired")
+	ErrNilWorker           = errors.New("cannot hire nil worker")
+	ErrWorkerBusy          = errors.New("worker is already assigned to another contract")
+	ErrRoleRequirementFull = errors.New("no open positions for this worker's role on the contract")
 )
 
 type Company struct {
@@ -104,22 +107,82 @@ func (o OfficeLevel) IsValid() bool {
 	}
 }
 
-// --- Operações de Contratos ---
+func (c *Company) findWorker(workerID uuid.UUID) *worker.Worker {
+	for _, w := range c.Workers {
+		if w != nil && w.ID == workerID {
+			return w
+		}
+	}
+	return nil
+}
 
-func (c *Company) AcceptContract(contractID uuid.UUID) error {
-	index := -1
+func (c *Company) findOpenContract(contractID uuid.UUID) (int, *contract.Contract) {
 	for i, ctr := range c.OpenContracts {
 		if ctr != nil && ctr.ID == contractID {
-			index = i
+			return i, ctr
+		}
+	}
+	return -1, nil
+}
+
+func (c *Company) findActiveContract(contractID uuid.UUID) (int, *contract.Contract) {
+	for i, ctr := range c.ActiveContracts {
+		if ctr != nil && ctr.ID == contractID {
+			return i, ctr
+		}
+	}
+	return -1, nil
+}
+
+func (c *Company) isWorkerBusy(workerID uuid.UUID) bool {
+	for _, ctr := range c.OpenContracts {
+		if ctr != nil && slices.Contains(ctr.AssignedWorkerIDs, workerID) {
+			return true
+		}
+	}
+	for _, ctr := range c.ActiveContracts {
+		if ctr != nil && slices.Contains(ctr.AssignedWorkerIDs, workerID) {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Company) hasOpenRoleSlot(ctr *contract.Contract, role worker.Role) bool {
+	needed := 0
+	for _, req := range ctr.Requirements {
+		if req.Role == role {
+			needed = req.Count
 			break
 		}
 	}
+	if needed == 0 {
+		return false
+	}
 
+	assignedOfRole := 0
+	for _, id := range ctr.AssignedWorkerIDs {
+		if w := c.findWorker(id); w != nil && w.Role == role {
+			assignedOfRole++
+		}
+	}
+
+	return assignedOfRole < needed
+}
+
+func (c *Company) setWorkersStatus(workerIDs []uuid.UUID, status worker.Status) {
+	for _, id := range workerIDs {
+		if w := c.findWorker(id); w != nil {
+			w.ChangeStatus(status)
+		}
+	}
+}
+
+func (c *Company) AcceptContract(contractID uuid.UUID) error {
+	index, ctr := c.findOpenContract(contractID)
 	if index == -1 {
 		return ErrContractNotFound
 	}
-
-	ctr := c.OpenContracts[index]
 
 	if err := ctr.Start(); err != nil {
 		return fmt.Errorf("cannot start contract: %w", err)
@@ -130,24 +193,17 @@ func (c *Company) AcceptContract(contractID uuid.UUID) error {
 	advancePayment := (ctr.Budget * ctr.AdvancePercent) / 100
 	c.Cash += advancePayment
 
+	c.setWorkersStatus(ctr.AssignedWorkerIDs, worker.Working)
+
 	c.ActiveContracts = append(c.ActiveContracts, ctr)
 	return nil
 }
 
 func (c *Company) CompleteContract(contractID uuid.UUID) error {
-	index := -1
-	for i, ctr := range c.ActiveContracts {
-		if ctr != nil && ctr.ID == contractID {
-			index = i
-			break
-		}
-	}
-
+	index, ctr := c.findActiveContract(contractID)
 	if index == -1 {
 		return ErrContractNotFound
 	}
-
-	ctr := c.ActiveContracts[index]
 
 	if err := ctr.Done(); err != nil {
 		return fmt.Errorf("cannot complete contract: %w", err)
@@ -161,24 +217,17 @@ func (c *Company) CompleteContract(contractID uuid.UUID) error {
 
 	c.Reputation[ctr.Category] += ctr.ReputationReward
 
+	c.setWorkersStatus(ctr.AssignedWorkerIDs, worker.Idle)
+
 	c.OldContracts = append(c.OldContracts, ctr)
 	return nil
 }
 
 func (c *Company) FailContract(contractID uuid.UUID) error {
-	index := -1
-	for i, ctr := range c.ActiveContracts {
-		if ctr != nil && ctr.ID == contractID {
-			index = i
-			break
-		}
-	}
-
+	index, ctr := c.findActiveContract(contractID)
 	if index == -1 {
 		return ErrContractNotFound
 	}
-
-	ctr := c.ActiveContracts[index]
 
 	if err := ctr.Fail(); err != nil {
 		return fmt.Errorf("cannot fail contract: %w", err)
@@ -188,32 +237,33 @@ func (c *Company) FailContract(contractID uuid.UUID) error {
 
 	c.Reputation[ctr.Category] -= (ctr.ReputationReward * 2)
 
+	c.setWorkersStatus(ctr.AssignedWorkerIDs, worker.Idle)
+
 	c.OldContracts = append(c.OldContracts, ctr)
 	return nil
 }
 
 func (c *Company) AssignWorkerToContract(contractID uuid.UUID, workerID uuid.UUID) error {
-	workerExists := false
-	for _, w := range c.Workers {
-		if w != nil && w.ID == workerID {
-			workerExists = true
-			break
-		}
-	}
-	if !workerExists {
+	w := c.findWorker(workerID)
+	if w == nil {
 		return ErrWorkerNotFound
 	}
 
-	for _, ctr := range c.OpenContracts {
-		if ctr != nil && ctr.ID == contractID {
-			return ctr.AssignWorker(workerID)
-		}
+	_, ctr := c.findOpenContract(contractID)
+	if ctr == nil {
+		return ErrContractNotFound
 	}
 
-	return ErrContractNotFound
-}
+	if c.isWorkerBusy(workerID) {
+		return ErrWorkerBusy
+	}
 
-// --- Gestão Financeira e Equipa ---
+	if !c.hasOpenRoleSlot(ctr, w.Role) {
+		return ErrRoleRequirementFull
+	}
+
+	return ctr.AssignWorker(workerID)
+}
 
 func (c *Company) PaySalaries() int {
 	totalSalary := 0

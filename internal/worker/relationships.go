@@ -27,9 +27,7 @@ type Relationship struct {
 	// Relationship strength
 	Score int // -100 to 100
 
-	// Type of relationship
 	Type RelationshipType
 
-	// Shared history
 	Events []RelationshipEvent
 }
