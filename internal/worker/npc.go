@@ -4,7 +4,7 @@ import (
 	"fmt"
 )
 
-// NewFoundingMember creates deterministic founding workers with their narrative-driven stats and traits.
+// NewNpc creates deterministic npcs with their narrative-driven stats and traits.
 func NewNpc(name string) (*Worker, error) {
 	switch name {
 	case "Player":

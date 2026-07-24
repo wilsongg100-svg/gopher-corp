@@ -30,9 +30,6 @@ func TestGenerateTraits_CountAndUniqueness(t *testing.T) {
 		}
 	}
 
-	// rand.Intn(2)+1 is a coin flip between 1 and 2 traits, so both
-	// counts should show up. Guards against someone changing the count
-	// logic and accidentally skewing it entirely to one side.
 	if countTally[1] == 0 || countTally[2] == 0 {
 		t.Errorf("expected both 1-trait and 2-trait workers to occur, got tally %v", countTally)
 	}
@@ -81,7 +78,6 @@ func TestGenerateHiddenTraits_Probability(t *testing.T) {
 		}
 	}
 
-	// 30% of 2000 is 600. Allow a reasonable statistical tolerance [24% - 36%] (480 - 720).
 	percentage := (float64(hiddenCount) / float64(iterations)) * 100
 	if percentage < 24.0 || percentage > 36.0 {
 		t.Errorf("expected hidden trait rate around 30%%, got %.2f%% (%d/%d)", percentage, hiddenCount, iterations)
@@ -89,8 +85,7 @@ func TestGenerateHiddenTraits_Probability(t *testing.T) {
 }
 
 func TestGenerateHiddenTraits_AllVariantsReachable(t *testing.T) {
-	// With a 30% trigger chance and 3 possible hidden traits, enough
-	// iterations should surface all three at least once.
+
 	const iterations = 3000
 	seen := map[string]bool{}
 
