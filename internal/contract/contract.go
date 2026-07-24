@@ -19,6 +19,7 @@ var (
 	ErrContractNotOpen       = errors.New("contract is not open")
 	ErrWorkerAlreadyAssigned = errors.New("worker already assigned")
 	ErrMaxWorkersReached     = errors.New("contract worker limit reached")
+	ErrMaxWorkersNotReached  = errors.New("contract worker limit not reached")
 )
 
 type Requirement struct {
@@ -123,6 +124,9 @@ func (c *Contract) Start() error {
 	if c.Status != StatusOpen {
 		return ErrContractNotOpen
 	}
+	if len(c.AssignedWorkerIDs) != c.TotalRequiredWorkers() {
+		return ErrMaxWorkersNotReached
+	}
 	c.Status = StatusActive
 	c.StartedAt = time.Now()
 	return nil
@@ -138,7 +142,6 @@ func (c *Contract) Tick(deltaSeconds int) bool {
 	c.ElapsedSeconds += deltaSeconds
 	if c.ElapsedSeconds >= c.DurationSeconds {
 		c.ElapsedSeconds = c.DurationSeconds
-		c.Status = StatusCompleted
 		return true
 	}
 

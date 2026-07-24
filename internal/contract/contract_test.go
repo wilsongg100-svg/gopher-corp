@@ -176,8 +176,12 @@ func TestContract_Start(t *testing.T) {
 
 	t.Run("successfully start an open contract", func(t *testing.T) {
 		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-
-		err := c.Start()
+		w1 := uuid.New()
+		err := c.AssignWorker(w1)
+		if err != nil {
+			t.Fatalf("error assigning worker, got %v", err)
+		}
+		err = c.Start()
 		if err != nil {
 			t.Fatalf("expected no error starting open contract, got %v", err)
 		}
@@ -220,8 +224,15 @@ func TestContract_Tick(t *testing.T) {
 
 	t.Run("advances elapsed seconds when active", func(t *testing.T) {
 		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 10, reqs)
-		_ = c.Start()
-
+		w1 := uuid.New()
+		err := c.AssignWorker(w1)
+		if err != nil {
+			t.Fatalf("expected no error starting open contract, got %v", err)
+		}
+		err = c.Start()
+		if err != nil {
+			t.Fatalf("expected no error starting open contract, got %v", err)
+		}
 		completed := c.Tick(4)
 		if completed {
 			t.Error("expected Tick() to return false when duration is not yet met")
@@ -233,9 +244,21 @@ func TestContract_Tick(t *testing.T) {
 
 	t.Run("completes contract when duration is reached or exceeded", func(t *testing.T) {
 		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 10, reqs)
-		_ = c.Start()
-
+		w1 := uuid.New()
+		err := c.AssignWorker(w1)
+		if err != nil {
+			t.Fatalf("expected no error starting open contract, got %v", err)
+		}
+		err = c.Start()
+		if err != nil {
+			t.Fatalf("expected no error starting open contract, got %v", err)
+		}
 		completed := c.Tick(12) // Excess delta
+		if completed {
+			if err := c.Done(); err != nil {
+				t.Error("error on done")
+			}
+		}
 		if !completed {
 			t.Error("expected Tick() to return true when duration is reached")
 		}
@@ -253,6 +276,12 @@ func TestContract_Fail(t *testing.T) {
 
 	t.Run("successfully fail an active contract", func(t *testing.T) {
 		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
+
+		w1 := uuid.New()
+		if err := c.AssignWorker(w1); err != nil {
+			t.Fatalf("error assigning worker, got %v", err)
+		}
+
 		_ = c.Start()
 
 		err := c.Fail()
@@ -279,6 +308,12 @@ func TestContract_Done(t *testing.T) {
 
 	t.Run("successfully complete an active contract", func(t *testing.T) {
 		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
+
+		w1 := uuid.New()
+		if err := c.AssignWorker(w1); err != nil {
+			t.Fatalf("error assigning worker, got %v", err)
+		}
+
 		_ = c.Start()
 
 		err := c.Done()
