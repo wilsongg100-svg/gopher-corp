@@ -1,375 +1,249 @@
 package contract_test
 
 import (
+	"errors"
 	"testing"
-	"time"
 
 	"github.com/google/uuid"
-
 	"github.com/wilsongg100-svg/gopher-corp/internal/contract"
+	"github.com/wilsongg100-svg/gopher-corp/internal/ticket"
 	"github.com/wilsongg100-svg/gopher-corp/internal/worker"
 )
 
-func TestNewContract(t *testing.T) {
+func validRequirements() []contract.Requirement {
+	return []contract.Requirement{{Role: worker.RoleBackend, Count: 1}}
+}
+
+func TestNewContract_Validation(t *testing.T) {
 	tests := []struct {
-		name          string
-		client        string
-		budget        int
-		duration      int
-		requirements  []contract.Requirement
-		expectedError error
+		name        string
+		client      string
+		budget      int
+		duration    int
+		reqs        []contract.Requirement
+		expectedErr error
 	}{
-		{
-			name:     "valid contract",
-			client:   "Pedro BBQ",
-			budget:   1500,
-			duration: 120,
-			requirements: []contract.Requirement{
-				{Role: worker.Role("Backend"), Count: 1},
-			},
-			expectedError: nil,
-		},
-		{
-			name:     "empty client",
-			client:   "",
-			budget:   1500,
-			duration: 120,
-			requirements: []contract.Requirement{
-				{Role: worker.Role("Backend"), Count: 1},
-			},
-			expectedError: contract.ErrEmptyClient,
-		},
-		{
-			name:     "invalid budget",
-			client:   "Pedro BBQ",
-			budget:   0,
-			duration: 120,
-			requirements: []contract.Requirement{
-				{Role: worker.Role("Backend"), Count: 1},
-			},
-			expectedError: contract.ErrInvalidBudget,
-		},
-		{
-			name:     "invalid duration",
-			client:   "Pedro BBQ",
-			budget:   1500,
-			duration: 0,
-			requirements: []contract.Requirement{
-				{Role: worker.Role("Backend"), Count: 1},
-			},
-			expectedError: contract.ErrInvalidDuration,
-		},
-		{
-			name:          "empty requirements",
-			client:        "Pedro BBQ",
-			budget:        1500,
-			duration:      120,
-			requirements:  nil,
-			expectedError: contract.ErrEmptyRequirements,
-		},
+		{"valid contract", "ClientX", 5000, 60, validRequirements(), nil},
+		{"empty client", "", 5000, 60, validRequirements(), contract.ErrEmptyClient},
+		{"zero budget", "ClientX", 0, 60, validRequirements(), contract.ErrInvalidBudget},
+		{"negative budget", "ClientX", -100, 60, validRequirements(), contract.ErrInvalidBudget},
+		{"zero duration", "ClientX", 5000, 0, validRequirements(), contract.ErrInvalidDuration},
+		{"empty requirements", "ClientX", 5000, 60, nil, contract.ErrEmptyRequirements},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := contract.NewContract(
-				tt.client,
-				contract.CategoryStartup,
-				tt.budget,
-				tt.duration,
-				tt.requirements,
-			)
+			c, err := contract.NewContract(tt.client, contract.CategoryStartup, tt.budget, tt.duration, tt.reqs)
 
-			if err != tt.expectedError {
-				t.Fatalf("expected error %v, got %v", tt.expectedError, err)
+			if !errors.Is(err, tt.expectedErr) {
+				t.Fatalf("expected error %v, got %v", tt.expectedErr, err)
 			}
-
-			if tt.expectedError != nil {
+			if tt.expectedErr != nil {
+				if c != nil {
+					t.Errorf("expected nil contract on error, got %+v", c)
+				}
 				return
 			}
 
-			if got.ID == uuid.Nil {
-				t.Error("expected contract ID to be generated")
+			if c.ID == uuid.Nil {
+				t.Error("expected valid UUID")
 			}
-
-			if got.Status != contract.StatusOpen {
-				t.Errorf("expected status %v, got %v", contract.StatusOpen, got.Status)
+			if c.Status != contract.StatusOpen {
+				t.Errorf("expected initial status Open, got %v", c.Status)
 			}
-
-			if got.AdvancePercent != 25 {
-				t.Errorf("expected advance percent 25, got %d", got.AdvancePercent)
-			}
-
-			if got.StartedAt != (time.Time{}) {
-				t.Error("expected StartedAt to be empty before starting")
-			}
-
-			if len(got.AssignedWorkerIDs) != 0 {
-				t.Error("expected no assigned workers")
+			if c.Tickets == nil || len(c.Tickets) != 0 {
+				t.Errorf("expected Tickets to start as an empty, non-nil slice")
 			}
 		})
 	}
 }
 
-func TestContract_AssignWorker(t *testing.T) {
+func TestContract_TotalRequiredWorkers(t *testing.T) {
 	reqs := []contract.Requirement{
-		{Role: worker.Role("Backend"), Count: 1},
-		{Role: worker.Role("Frontend"), Count: 1},
+		{Role: worker.RoleBackend, Count: 2},
+		{Role: worker.RoleQA, Count: 1},
+	}
+	c, err := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 60, reqs)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
 	}
 
-	t.Run("successfully assign workers up to requirement capacity", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-		w1, w2 := uuid.New(), uuid.New()
-
-		if err := c.AssignWorker(w1); err != nil {
-			t.Fatalf("unexpected error assigning worker 1: %v", err)
-		}
-		if err := c.AssignWorker(w2); err != nil {
-			t.Fatalf("unexpected error assigning worker 2: %v", err)
-		}
-
-		if len(c.AssignedWorkerIDs) != 2 {
-			t.Fatalf("expected 2 assigned workers, got %d", len(c.AssignedWorkerIDs))
-		}
-	})
-
-	t.Run("fail with ErrWorkerAlreadyAssigned on duplicate worker", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-		w1 := uuid.New()
-
-		_ = c.AssignWorker(w1)
-		err := c.AssignWorker(w1)
-
-		if err != contract.ErrWorkerAlreadyAssigned {
-			t.Errorf("expected ErrWorkerAlreadyAssigned, got %v", err)
-		}
-	})
-
-	t.Run("fail with ErrMaxWorkersReached when exceeding total required workers", func(t *testing.T) {
-		singleWorkerReq := []contract.Requirement{{Role: worker.Role("Backend"), Count: 1}}
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, singleWorkerReq)
-
-		_ = c.AssignWorker(uuid.New())
-		err := c.AssignWorker(uuid.New())
-
-		if err != contract.ErrMaxWorkersReached {
-			t.Errorf("expected ErrMaxWorkersReached, got %v", err)
-		}
-	})
-
-	t.Run("fail with ErrContractCompleted on completed or failed contracts", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-		c.Status = contract.StatusCompleted
-
-		if err := c.AssignWorker(uuid.New()); err != contract.ErrContractCompleted {
-			t.Errorf("expected ErrContractCompleted for completed status, got %v", err)
-		}
-
-		c.Status = contract.StatusFailed
-		if err := c.AssignWorker(uuid.New()); err != contract.ErrContractCompleted {
-			t.Errorf("expected ErrContractCompleted for failed status, got %v", err)
-		}
-	})
+	if got := c.TotalRequiredWorkers(); got != 3 {
+		t.Errorf("expected 3 total required workers, got %d", got)
+	}
 }
 
-func TestContract_Start(t *testing.T) {
-	reqs := []contract.Requirement{{Role: worker.Role("Backend"), Count: 1}}
+func TestContract_AssignWorker(t *testing.T) {
+	c, _ := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 60, validRequirements())
+	workerID := uuid.New()
 
-	t.Run("successfully start an open contract", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-		w1 := uuid.New()
-		err := c.AssignWorker(w1)
-		if err != nil {
-			t.Fatalf("error assigning worker, got %v", err)
-		}
-		err = c.Start()
-		if err != nil {
-			t.Fatalf("expected no error starting open contract, got %v", err)
-		}
+	if err := c.AssignWorker(workerID); err != nil {
+		t.Fatalf("unexpected error assigning worker: %v", err)
+	}
+	if len(c.AssignedWorkerIDs) != 1 {
+		t.Errorf("expected 1 assigned worker, got %d", len(c.AssignedWorkerIDs))
+	}
 
-		if c.Status != contract.StatusActive {
-			t.Errorf("expected status %v, got %v", contract.StatusActive, c.Status)
-		}
+	err := c.AssignWorker(workerID)
+	if !errors.Is(err, contract.ErrWorkerAlreadyAssigned) {
+		t.Errorf("expected ErrWorkerAlreadyAssigned, got %v", err)
+	}
 
-		if c.StartedAt.IsZero() {
-			t.Error("expected StartedAt to be set after starting")
-		}
-	})
-
-	t.Run("fail with ErrContractNotOpen when starting non-open contract", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-		c.Status = contract.StatusActive
-
-		err := c.Start()
-		if err != contract.ErrContractNotOpen {
-			t.Errorf("expected ErrContractNotOpen, got %v", err)
-		}
-	})
+	// validRequirements only allows 1 worker total.
+	err = c.AssignWorker(uuid.New())
+	if !errors.Is(err, contract.ErrMaxWorkersReached) {
+		t.Errorf("expected ErrMaxWorkersReached, got %v", err)
+	}
 }
 
-func TestContract_Tick(t *testing.T) {
-	reqs := []contract.Requirement{{Role: worker.Role("Backend"), Count: 1}}
+func TestContract_AssignWorker_RejectsWhenCompletedOrFailed(t *testing.T) {
+	c, _ := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 60, validRequirements())
+	_ = c.AssignWorker(uuid.New())
+	_ = c.Start()
+	_ = c.Done()
 
-	t.Run("returns false and does nothing when contract is not active", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 10, reqs)
-
-		// Still StatusOpen
-		completed := c.Tick(5)
-		if completed {
-			t.Error("expected Tick() to return false for non-active contract")
-		}
-		if c.ElapsedSeconds != 0 {
-			t.Errorf("expected 0 elapsed seconds, got %d", c.ElapsedSeconds)
-		}
-	})
-
-	t.Run("advances elapsed seconds when active", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 10, reqs)
-		w1 := uuid.New()
-		err := c.AssignWorker(w1)
-		if err != nil {
-			t.Fatalf("expected no error starting open contract, got %v", err)
-		}
-		err = c.Start()
-		if err != nil {
-			t.Fatalf("expected no error starting open contract, got %v", err)
-		}
-		completed := c.Tick(4)
-		if completed {
-			t.Error("expected Tick() to return false when duration is not yet met")
-		}
-		if c.ElapsedSeconds != 4 {
-			t.Errorf("expected 4 elapsed seconds, got %d", c.ElapsedSeconds)
-		}
-	})
-
-	t.Run("completes contract when duration is reached or exceeded", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 10, reqs)
-		w1 := uuid.New()
-		err := c.AssignWorker(w1)
-		if err != nil {
-			t.Fatalf("expected no error starting open contract, got %v", err)
-		}
-		err = c.Start()
-		if err != nil {
-			t.Fatalf("expected no error starting open contract, got %v", err)
-		}
-		completed := c.Tick(12) // Excess delta
-		if completed {
-			if err := c.Done(); err != nil {
-				t.Error("error on done")
-			}
-		}
-		if !completed {
-			t.Error("expected Tick() to return true when duration is reached")
-		}
-		if c.Status != contract.StatusCompleted {
-			t.Errorf("expected StatusCompleted, got %v", c.Status)
-		}
-		if c.ElapsedSeconds != 10 {
-			t.Errorf("expected ElapsedSeconds to cap at duration 10, got %d", c.ElapsedSeconds)
-		}
-	})
+	err := c.AssignWorker(uuid.New())
+	if !errors.Is(err, contract.ErrContractCompleted) {
+		t.Errorf("expected ErrContractCompleted, got %v", err)
+	}
 }
 
-func TestContract_Fail(t *testing.T) {
-	reqs := []contract.Requirement{{Role: worker.Role("Backend"), Count: 1}}
+func TestContract_Start_RequiresFullStaffing(t *testing.T) {
+	c, _ := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 60, validRequirements())
 
-	t.Run("successfully fail an active contract", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
+	err := c.Start()
+	if !errors.Is(err, contract.ErrMaxWorkersNotReached) {
+		t.Errorf("expected ErrMaxWorkersNotReached, got %v", err)
+	}
 
-		w1 := uuid.New()
-		if err := c.AssignWorker(w1); err != nil {
-			t.Fatalf("error assigning worker, got %v", err)
-		}
-
-		_ = c.Start()
-
-		err := c.Fail()
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
-		if c.Status != contract.StatusFailed {
-			t.Errorf("expected status %v, got %v", contract.StatusFailed, c.Status)
-		}
-	})
-
-	t.Run("fail with ErrContractNotActive when failing non-active contract", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-
-		err := c.Fail()
-		if err != contract.ErrContractNotActive {
-			t.Errorf("expected ErrContractNotActive, got %v", err)
-		}
-	})
+	_ = c.AssignWorker(uuid.New())
+	if err := c.Start(); err != nil {
+		t.Fatalf("unexpected error starting fully staffed contract: %v", err)
+	}
+	if c.Status != contract.StatusActive {
+		t.Errorf("expected status Active, got %v", c.Status)
+	}
+	if c.StartedAt.IsZero() {
+		t.Error("expected StartedAt to be set")
+	}
 }
 
-func TestContract_Done(t *testing.T) {
-	reqs := []contract.Requirement{{Role: worker.Role("Backend"), Count: 1}}
+func TestContract_Start_RejectsWhenNotOpen(t *testing.T) {
+	c, _ := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 60, validRequirements())
+	_ = c.AssignWorker(uuid.New())
+	_ = c.Start()
 
-	t.Run("successfully complete an active contract", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
+	err := c.Start()
+	if !errors.Is(err, contract.ErrContractNotOpen) {
+		t.Errorf("expected ErrContractNotOpen, got %v", err)
+	}
+}
 
-		w1 := uuid.New()
-		if err := c.AssignWorker(w1); err != nil {
-			t.Fatalf("error assigning worker, got %v", err)
-		}
+func TestContract_Tick_DoesNotMutateStatus(t *testing.T) {
+	c, _ := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 10, validRequirements())
+	_ = c.AssignWorker(uuid.New())
+	_ = c.Start()
 
-		_ = c.Start()
+	if reached := c.Tick(5); reached {
+		t.Error("expected deadline not reached yet")
+	}
+	if c.Status != contract.StatusActive {
+		t.Errorf("expected status to remain Active, got %v", c.Status)
+	}
 
-		err := c.Done()
-		if err != nil {
-			t.Fatalf("expected no error, got %v", err)
-		}
+	reached := c.Tick(5)
+	if !reached {
+		t.Error("expected deadline reached")
+	}
+	// Crucially: Tick alone must NOT decide success/failure. That's the
+	// caller's (simulation's) job, based on AllTicketsDone().
+	if c.Status != contract.StatusActive {
+		t.Errorf("expected Tick to leave status untouched (still Active), got %v", c.Status)
+	}
+	if c.ElapsedSeconds != c.DurationSeconds {
+		t.Errorf("expected ElapsedSeconds clamped to DurationSeconds, got %d", c.ElapsedSeconds)
+	}
+}
 
-		if c.Status != contract.StatusCompleted {
-			t.Errorf("expected status %v, got %v", contract.StatusCompleted, c.Status)
-		}
+func TestContract_Tick_NoOpWhenNotActive(t *testing.T) {
+	c, _ := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 10, validRequirements())
 
-		if c.CompletedAt.IsZero() {
-			t.Error("expected CompletedAt to be set")
-		}
-	})
+	if reached := c.Tick(20); reached {
+		t.Error("expected Tick to do nothing for a non-Active (still Open) contract")
+	}
+	if c.ElapsedSeconds != 0 {
+		t.Errorf("expected ElapsedSeconds unchanged, got %d", c.ElapsedSeconds)
+	}
+}
 
-	t.Run("fail when attempting to complete a non-active contract", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
+func TestContract_Fail_And_Done_RequireActive(t *testing.T) {
+	c, _ := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 60, validRequirements())
 
-		err := c.Done()
-		if err != contract.ErrContractNotActive {
-			t.Errorf("expected ErrContractNotActive, got %v", err)
-		}
-	})
+	if err := c.Fail(); !errors.Is(err, contract.ErrContractNotActive) {
+		t.Errorf("expected ErrContractNotActive from Fail on an Open contract, got %v", err)
+	}
+	if err := c.Done(); !errors.Is(err, contract.ErrContractNotActive) {
+		t.Errorf("expected ErrContractNotActive from Done on an Open contract, got %v", err)
+	}
+
+	_ = c.AssignWorker(uuid.New())
+	_ = c.Start()
+
+	if err := c.Done(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if c.Status != contract.StatusCompleted {
+		t.Errorf("expected status Completed, got %v", c.Status)
+	}
+	if c.CompletedAt.IsZero() {
+		t.Error("expected CompletedAt to be set")
+	}
+}
+
+func TestContract_AddTicket_And_AllTicketsDone(t *testing.T) {
+	c, _ := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 60, validRequirements())
+
+	if c.AllTicketsDone() {
+		t.Error("expected AllTicketsDone false with zero tickets")
+	}
+
+	t1, _ := ticket.NewTicket("ClientX", "Task 1", ticket.PriorityMedium, 5)
+	t2, _ := ticket.NewTicket("ClientX", "Task 2", ticket.PriorityMedium, 5)
+	c.AddTicket(t1)
+	c.AddTicket(t2)
+
+	if len(c.Tickets) != 2 {
+		t.Fatalf("expected 2 tickets, got %d", len(c.Tickets))
+	}
+	if c.AllTicketsDone() {
+		t.Error("expected AllTicketsDone false while tickets are still open")
+	}
+
+	t1.Assign(uuid.New())
+	t1.ApplyProgress(5)
+	if c.AllTicketsDone() {
+		t.Error("expected AllTicketsDone false with one ticket still pending")
+	}
+
+	t2.Assign(uuid.New())
+	t2.ApplyProgress(5)
+	if !c.AllTicketsDone() {
+		t.Error("expected AllTicketsDone true once every ticket is Done")
+	}
 }
 
 func TestContract_IsOnMaintenance(t *testing.T) {
-	reqs := []contract.Requirement{{Role: worker.Role("Backend"), Count: 1}}
+	c, _ := contract.NewContract("ClientX", contract.CategoryStartup, 5000, 60, validRequirements())
+	_ = c.AssignWorker(uuid.New())
+	_ = c.Start()
+	_ = c.Done()
 
-	t.Run("completed with maintenance hours returns true", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-		c.Status = contract.StatusCompleted
-		c.MaintenanceHoursPerMonth = 10
+	if c.IsOnMaintenance() {
+		t.Error("expected no maintenance needed with MaintenanceHoursPerMonth == 0")
+	}
 
-		if !c.IsOnMaintenance() {
-			t.Error("expected IsOnMaintenance() to be true")
-		}
-	})
-
-	t.Run("completed with zero maintenance hours returns false", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-		c.Status = contract.StatusCompleted
-		c.MaintenanceHoursPerMonth = 0
-
-		if c.IsOnMaintenance() {
-			t.Error("expected IsOnMaintenance() to be false for 0 maintenance hours")
-		}
-	})
-
-	t.Run("active contract with maintenance hours returns false", func(t *testing.T) {
-		c, _ := contract.NewContract("Pedro BBQ", contract.CategoryStartup, 1500, 120, reqs)
-		_ = c.Start()
-		c.MaintenanceHoursPerMonth = 10
-
-		if c.IsOnMaintenance() {
-			t.Error("expected IsOnMaintenance() to be false while contract is still active")
-		}
-	})
+	c.MaintenanceHoursPerMonth = 4
+	if !c.IsOnMaintenance() {
+		t.Error("expected IsOnMaintenance true once completed with maintenance hours set")
+	}
 }

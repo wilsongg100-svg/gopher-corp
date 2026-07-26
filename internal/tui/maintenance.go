@@ -74,7 +74,7 @@ func (m Model) updateTicketCreation(keyMsg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		project := m.OldProjects[m.MaintenanceCursor]
 		worker := m.TeamMembers[m.TicketWorkerCursor]
 
-		t, err := ticket.NewTicket(project.Client, "Maintenance request", ticket.PriorityMedium)
+		t, err := ticket.NewTicket(project.Client, "Maintenance request", ticket.PriorityMedium, 4)
 		if err == nil {
 			t.Assign(worker.ID)
 			m.Tickets = append(m.Tickets, *t)
@@ -118,7 +118,9 @@ func (m Model) viewMaintenance() string {
 	}
 
 	if m.TicketMessage != "" {
-		b.WriteString("\n" + MutedStyle.Render(m.TicketMessage) + "\n")
+		b.WriteString("\n")
+		b.WriteString(MutedStyle.Render(m.TicketMessage))
+		b.WriteString("\n")
 	}
 
 	b.WriteString(HelpStyle.Render("\n↑/↓ select project • t: create ticket • esc: back to Dashboard"))

@@ -1,151 +1,159 @@
 package ticket_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/wilsongg100-svg/gopher-corp/internal/ticket"
 )
 
-func TestNewTicket(t *testing.T) {
+func TestNewTicket_Validation(t *testing.T) {
 	tests := []struct {
 		name        string
-		projectName string
 		title       string
-		priority    ticket.Priority
-		wantErr     error
+		effort      int
+		expectedErr error
 	}{
-		{
-			name:        "valid ticket",
-			projectName: "Website",
-			title:       "Create login page",
-			priority:    ticket.PriorityHigh,
-			wantErr:     nil,
-		},
-		{
-			name:        "empty title",
-			projectName: "Website",
-			title:       "",
-			priority:    ticket.PriorityLow,
-			wantErr:     ticket.ErrEmptyTitle,
-		},
+		{"valid ticket", "Fix login bug", 4, nil},
+		{"empty title", "", 4, ticket.ErrEmptyTitle},
+		{"zero effort", "Fix login bug", 0, ticket.ErrInvalidEffort},
+		{"negative effort", "Fix login bug", -2, ticket.ErrInvalidEffort},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := ticket.NewTicket(
-				tt.projectName,
-				tt.title,
-				tt.priority,
-			)
+			tk, err := ticket.NewTicket("ClientX", tt.title, ticket.PriorityMedium, tt.effort)
 
-			if err != tt.wantErr {
-				t.Fatalf("expected error %v, got %v", tt.wantErr, err)
+			if !errors.Is(err, tt.expectedErr) {
+				t.Fatalf("expected error %v, got %v", tt.expectedErr, err)
 			}
-
-			if tt.wantErr != nil {
+			if tt.expectedErr != nil {
+				if tk != nil {
+					t.Errorf("expected nil ticket on error, got %+v", tk)
+				}
 				return
 			}
 
-			if got == nil {
-				t.Fatal("expected ticket, got nil")
+			if tk.ID == uuid.Nil {
+				t.Error("expected valid UUID")
 			}
-
-			if got.ID == uuid.Nil {
-				t.Error("expected generated ID")
+			if tk.Status != ticket.StatusOpen {
+				t.Errorf("expected initial status Open, got %v", tk.Status)
 			}
-
-			if got.ProjectName != tt.projectName {
-				t.Errorf(
-					"expected project name %q, got %q",
-					tt.projectName,
-					got.ProjectName,
-				)
+			if tk.EffortRequired != tt.effort {
+				t.Errorf("expected EffortRequired %d, got %d", tt.effort, tk.EffortRequired)
 			}
-
-			if got.Title != tt.title {
-				t.Errorf(
-					"expected title %q, got %q",
-					tt.title,
-					got.Title,
-				)
+			if tk.EffortRemaining != tt.effort {
+				t.Errorf("expected EffortRemaining %d, got %d", tt.effort, tk.EffortRemaining)
 			}
-
-			if got.Priority != tt.priority {
-				t.Errorf(
-					"expected priority %q, got %q",
-					tt.priority,
-					got.Priority,
-				)
-			}
-
-			if got.Status != ticket.StatusOpen {
-				t.Errorf(
-					"expected status %q, got %q",
-					ticket.StatusOpen,
-					got.Status,
-				)
-			}
-
-			if got.AssignedWorker != nil {
-				t.Error("expected AssignedWorker to be nil")
+			if tk.AssignedWorker != nil {
+				t.Error("expected no assigned worker on creation")
 			}
 		})
 	}
 }
 
-func TestTicketAssign(t *testing.T) {
-	ticketObj, err := ticket.NewTicket(
-		"Website",
-		"Build dashboard",
-		ticket.PriorityMedium,
-	)
+func TestTicket_Assign(t *testing.T) {
+	tk, err := ticket.NewTicket("ClientX", "Some task", ticket.PriorityLow, 5)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
 	workerID := uuid.New()
+	tk.Assign(workerID)
 
-	ticketObj.Assign(workerID)
-
-	if ticketObj.AssignedWorker == nil {
-		t.Fatal("expected assigned worker")
+	if tk.Status != ticket.StatusInProgress {
+		t.Errorf("expected status InProgress after Assign, got %v", tk.Status)
 	}
-
-	if *ticketObj.AssignedWorker != workerID {
-		t.Errorf(
-			"expected worker ID %v, got %v",
-			workerID,
-			*ticketObj.AssignedWorker,
-		)
-	}
-
-	if ticketObj.Status != ticket.StatusInProgress {
-		t.Errorf(
-			"expected status %q, got %q",
-			ticket.StatusInProgress,
-			ticketObj.Status,
-		)
+	if tk.AssignedWorker == nil || *tk.AssignedWorker != workerID {
+		t.Errorf("expected AssignedWorker to be %v, got %v", workerID, tk.AssignedWorker)
 	}
 }
 
-func TestTicketResolve(t *testing.T) {
-	ticketObj, err := ticket.NewTicket(
-		"Website",
-		"Fix login bug",
-		ticket.PriorityCritical,
-	)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+func TestTicket_ApplyProgress_PartialDoesNotResolve(t *testing.T) {
+	tk, _ := ticket.NewTicket("ClientX", "Some task", ticket.PriorityMedium, 10)
+	tk.Assign(uuid.New())
+
+	finished := tk.ApplyProgress(4)
+
+	if finished {
+		t.Error("expected ticket to not be finished yet")
 	}
+	if tk.Status != ticket.StatusInProgress {
+		t.Errorf("expected status still InProgress, got %v", tk.Status)
+	}
+	if tk.EffortRemaining != 6 {
+		t.Errorf("expected 6 effort remaining, got %d", tk.EffortRemaining)
+	}
+}
 
-	ticketObj.Resolve()
+func TestTicket_ApplyProgress_ExactAmountResolves(t *testing.T) {
+	tk, _ := ticket.NewTicket("ClientX", "Some task", ticket.PriorityMedium, 10)
+	tk.Assign(uuid.New())
 
-	if ticketObj.Status != ticket.StatusDone {
-		t.Errorf(
-			"expected status %q, got %q",
-			ticket.StatusDone,
-			ticketObj.Status,
-		)
+	finished := tk.ApplyProgress(10)
+
+	if !finished {
+		t.Error("expected ticket to be finished")
+	}
+	if tk.Status != ticket.StatusDone {
+		t.Errorf("expected status Done, got %v", tk.Status)
+	}
+	if tk.EffortRemaining != 0 {
+		t.Errorf("expected EffortRemaining clamped to 0, got %d", tk.EffortRemaining)
+	}
+}
+
+func TestTicket_ApplyProgress_OvershootClampsToZero(t *testing.T) {
+	tk, _ := ticket.NewTicket("ClientX", "Some task", ticket.PriorityMedium, 5)
+	tk.Assign(uuid.New())
+
+	finished := tk.ApplyProgress(999)
+
+	if !finished {
+		t.Error("expected ticket to be finished")
+	}
+	if tk.EffortRemaining != 0 {
+		t.Errorf("expected EffortRemaining clamped to 0, got %d", tk.EffortRemaining)
+	}
+}
+
+func TestTicket_ApplyProgress_AlreadyDoneIsIdempotent(t *testing.T) {
+	tk, _ := ticket.NewTicket("ClientX", "Some task", ticket.PriorityMedium, 3)
+	tk.Assign(uuid.New())
+	tk.ApplyProgress(3) // resolves it
+
+	finished := tk.ApplyProgress(50) // should be a safe no-op, still reports true
+
+	if !finished {
+		t.Error("expected ApplyProgress on an already-done ticket to report true")
+	}
+	if tk.EffortRemaining != 0 {
+		t.Errorf("expected EffortRemaining to remain 0, got %d", tk.EffortRemaining)
+	}
+}
+
+func TestTicket_ApplyProgress_NonPositiveAmountIsNoOp(t *testing.T) {
+	tk, _ := ticket.NewTicket("ClientX", "Some task", ticket.PriorityMedium, 5)
+	tk.Assign(uuid.New())
+
+	if finished := tk.ApplyProgress(0); finished {
+		t.Error("expected no progress with amount 0")
+	}
+	if finished := tk.ApplyProgress(-5); finished {
+		t.Error("expected no progress with negative amount")
+	}
+	if tk.EffortRemaining != 5 {
+		t.Errorf("expected EffortRemaining unchanged at 5, got %d", tk.EffortRemaining)
+	}
+}
+
+func TestTicket_Resolve(t *testing.T) {
+	tk, _ := ticket.NewTicket("ClientX", "Some task", ticket.PriorityMedium, 5)
+	tk.Resolve()
+
+	if tk.Status != ticket.StatusDone {
+		t.Errorf("expected status Done, got %v", tk.Status)
 	}
 }
