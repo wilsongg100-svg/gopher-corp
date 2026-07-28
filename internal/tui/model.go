@@ -4,10 +4,10 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/wilsongg100-svg/gopher-corp/internal/company"
 	"github.com/wilsongg100-svg/gopher-corp/internal/config"
 	"github.com/wilsongg100-svg/gopher-corp/internal/event"
-	"github.com/wilsongg100-svg/gopher-corp/internal/ticket"
-	"github.com/wilsongg100-svg/gopher-corp/internal/worker"
+	"github.com/wilsongg100-svg/gopher-corp/internal/simulation"
 )
 
 // Screen identifies which "page" of the TUI is currently active.
@@ -49,24 +49,30 @@ type Model struct {
 	CompanyNameInput textinput.Model
 	CompanyName      string
 
-	// Position assignment screen state
-	TeamMembers    []*worker.Worker
+	// Position assignment screen state -- this is setup data used BEFORE
+	// the real company.Company/worker.Worker instances exist. Once
+	// confirmed, it's used to build the real domain objects once and
+	// then never touched again.
+	Founders       []FounderSetup
 	PositionCursor int
+	PositionsError string
 
 	// Tutorial screens state
 	Tutorial1PageIndex int
 	Tutorial2PageIndex int
 
-	// Company progress, fed by tutorials/contracts
-	Cash                  int
-	Reputation            int
+	// Real domain state, created once team setup is confirmed.
+	Company *company.Company
+	Sim     *simulation.Simulation
+
 	ContractBoardUnlocked bool
 
 	// Dashboard hub state
 	DashboardCursor  int
 	DashboardOptions []string
 
-	// Activity feed state
+	// Activity feed state -- Events is fed by real simulation ticks once
+	// Sim exists; it starts empty rather than with mock data now.
 	Events         []event.Event
 	ActivityScroll int
 
@@ -76,7 +82,6 @@ type Model struct {
 	InTicketCreation   bool
 	TicketWorkerCursor int
 	TicketMessage      string
-	Tickets            []ticket.Ticket
 }
 
 // NewModel builds the initial model, starting on the menu screen.
@@ -92,19 +97,16 @@ func NewModel(cfg *config.Config) Model {
 		CurrentScreen:    ScreenMenu,
 		MenuOptions:      []string{"New Game", "Continue", "Quit"},
 		CompanyNameInput: ti,
-		TeamMembers:      DefaultTeamMembers(),
-		Cash:             cfg.StartingCash,
+		Founders:         defaultFounders(),
 
 		DashboardOptions: []string{"Office", "Activity Feed", "Projects", "Maintenance", "Contracts", "Back to Menu"},
-
-		Events: mockEvents(),
 
 		OldProjects: defaultOldProjects(),
 	}
 }
 
 func (m Model) Init() tea.Cmd {
-	return textinput.Blink
+	return tea.Batch(textinput.Blink, simTickCmd())
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -114,6 +116,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.Quitting = true
 			return m, tea.Quit
 		}
+	}
+
+	// Global simulation heartbeat. Paused on menu/story/setup/tutorial
+	// screens -- see isGameplayScreen.
+	if _, ok := msg.(simTickMsg); ok {
+		if m.Sim != nil && m.isGameplayScreen() {
+			newEvents := m.Sim.Tick(1)
+			if len(newEvents) > 0 {
+				m.Events = append(newEvents, m.Events...) // newest first
+			}
+		}
+		return m, simTickCmd()
 	}
 
 	switch m.CurrentScreen {

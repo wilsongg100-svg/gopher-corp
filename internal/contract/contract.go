@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/wilsongg100-svg/gopher-corp/internal/ticket"
 	"github.com/wilsongg100-svg/gopher-corp/internal/worker"
 )
 
@@ -40,6 +41,8 @@ type Contract struct {
 
 	Requirements      []Requirement
 	AssignedWorkerIDs []uuid.UUID
+
+	Tickets []*ticket.Ticket
 
 	Modifiers []Modifier
 	Status    Status
@@ -84,6 +87,7 @@ func NewContract(
 
 		Requirements:      requirements,
 		AssignedWorkerIDs: make([]uuid.UUID, 0),
+		Tickets:           make([]*ticket.Ticket, 0),
 
 		Modifiers: make([]Modifier, 0),
 		Status:    StatusOpen,
@@ -132,8 +136,22 @@ func (c *Contract) Start() error {
 	return nil
 }
 
-// Tick advances contract time during game loop execution.
-// Returns true when the contract duration is reached.
+func (c *Contract) AddTicket(t *ticket.Ticket) {
+	c.Tickets = append(c.Tickets, t)
+}
+
+func (c *Contract) AllTicketsDone() bool {
+	if len(c.Tickets) == 0 {
+		return false
+	}
+	for _, t := range c.Tickets {
+		if t.Status != ticket.StatusDone {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *Contract) Tick(deltaSeconds int) bool {
 	if c.Status != StatusActive {
 		return false
