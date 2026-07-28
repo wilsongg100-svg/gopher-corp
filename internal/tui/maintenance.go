@@ -46,7 +46,7 @@ func (m Model) updateMaintenance(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.TicketMessage = ""
 	case "t":
-		if len(m.OldProjects) > 0 {
+		if len(m.OldProjects) > 0 && m.Company != nil && len(m.Company.Workers) > 0 {
 			m.InTicketCreation = true
 			m.TicketWorkerCursor = 0
 		}
@@ -67,18 +67,23 @@ func (m Model) updateTicketCreation(keyMsg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.TicketWorkerCursor--
 		}
 	case "down", "j":
-		if m.TicketWorkerCursor < len(m.TeamMembers)-1 {
+		if m.Company != nil && m.TicketWorkerCursor < len(m.Company.Workers)-1 {
 			m.TicketWorkerCursor++
 		}
 	case "enter":
+		if m.Company == nil || m.TicketWorkerCursor >= len(m.Company.Workers) {
+			m.InTicketCreation = false
+			return m, nil
+		}
+
 		project := m.OldProjects[m.MaintenanceCursor]
-		worker := m.TeamMembers[m.TicketWorkerCursor]
+		assignee := m.Company.Workers[m.TicketWorkerCursor]
 
 		t, err := ticket.NewTicket(project.Client, "Maintenance request", ticket.PriorityMedium, 4)
 		if err == nil {
-			t.Assign(worker.ID)
-			m.Tickets = append(m.Tickets, *t)
-			m.TicketMessage = fmt.Sprintf("Ticket created for %s, assigned to %s.", project.Client, worker.Name)
+			t.Assign(assignee.ID)
+			m.Company.OpenTickets = append(m.Company.OpenTickets, t)
+			m.TicketMessage = fmt.Sprintf("Ticket created for %s, assigned to %s.", project.Client, assignee.Name)
 		}
 
 		m.InTicketCreation = false
@@ -118,9 +123,7 @@ func (m Model) viewMaintenance() string {
 	}
 
 	if m.TicketMessage != "" {
-		b.WriteString("\n")
-		b.WriteString(MutedStyle.Render(m.TicketMessage))
-		b.WriteString("\n")
+		b.WriteString("\n" + MutedStyle.Render(m.TicketMessage) + "\n")
 	}
 
 	b.WriteString(HelpStyle.Render("\n↑/↓ select project • t: create ticket • esc: back to Dashboard"))
@@ -135,14 +138,16 @@ func (m Model) viewTicketCreation() string {
 	b.WriteString(TitleStyle.Render(fmt.Sprintf("🎫 NEW TICKET — %s", project.Client)))
 	b.WriteString("\n\nAssign to:\n\n")
 
-	for i, member := range m.TeamMembers {
-		cursor := "  "
-		style := MutedStyle
-		if i == m.TicketWorkerCursor {
-			cursor = "> "
-			style = SelectedStyle
+	if m.Company != nil {
+		for i, w := range m.Company.Workers {
+			cursor := "  "
+			style := MutedStyle
+			if i == m.TicketWorkerCursor {
+				cursor = "> "
+				style = SelectedStyle
+			}
+			b.WriteString(fmt.Sprintf("%s%s\n", cursor, style.Render(w.Name)))
 		}
-		b.WriteString(fmt.Sprintf("%s%s\n", cursor, style.Render(member.Name)))
 	}
 
 	b.WriteString(HelpStyle.Render("\n↑/↓ select worker • enter: assign ticket • esc: cancel"))

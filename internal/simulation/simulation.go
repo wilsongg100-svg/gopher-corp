@@ -46,19 +46,14 @@ func (s *Simulation) Tick(deltaHours int) []event.Event {
 	var events []event.Event
 	c := s.Company
 
-	// 1. Pay salaries.
-	// Simplification for now: full salary charged every tick regardless
-	// of deltaHours. Fine until TimeScale needs to affect payroll too.
 	c.PaySalaries()
 
-	// 2. Advance the in-game clock.
 	s.CurrentHour += deltaHours
 	for s.CurrentHour >= 24 {
 		s.CurrentHour -= 24
 		s.CurrentDay++
 	}
 
-	// 3. Build lookups: which worker is on which ticket, right now.
 	workersByID := make(map[uuid.UUID]*worker.Worker, len(c.Workers))
 	for _, w := range c.Workers {
 		if w != nil {
@@ -81,10 +76,8 @@ func (s *Simulation) Tick(deltaHours int) []event.Event {
 		}
 	}
 
-	// 4. Run the actual concurrent work burst for this tick.
 	results := RunWorkBurst(assignments, workersByID, deltaHours)
 
-	// 5. Apply every result. This is where state actually changes.
 	for _, r := range results {
 		t, ok := ticketsByID[r.TicketID]
 		if !ok {
@@ -119,7 +112,6 @@ func (s *Simulation) Tick(deltaHours int) []event.Event {
 		}
 	}
 
-	// 6. Check deadlines on whatever's still active after step 5.
 	for _, ctr := range c.ActiveContracts {
 		deadlineReached := ctr.Tick(deltaHours)
 		if deadlineReached && !ctr.AllTicketsDone() {

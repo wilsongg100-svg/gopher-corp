@@ -2,14 +2,17 @@ package tui
 
 import (
 	"fmt"
-	"log"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/wilsongg100-svg/gopher-corp/internal/company"
+	"github.com/wilsongg100-svg/gopher-corp/internal/simulation"
 	"github.com/wilsongg100-svg/gopher-corp/internal/worker"
 )
 
-// List of available roles matching worker.Role
+// availableRoles are the real domain roles a founder can be assigned to
+// during setup.
 var availableRoles = []worker.Role{
 	worker.RoleBackend,
 	worker.RoleFrontend,
@@ -18,30 +21,63 @@ var availableRoles = []worker.Role{
 	worker.RoleLead,
 }
 
-func DefaultTeamMembers() []*worker.Worker {
-	names := []string{"Player", "Peter", "Luis", "Asrino"}
-	team := make([]*worker.Worker, 0, len(names))
+// founderSalary is a deliberately small placeholder. Simulation.Tick
+// currently charges a worker's full Salary every single tick, so this
+// number needs to stay small relative to GameConfig.StartingCash until
+// a real salary-per-time-period model exists. Tune this once the
+// economy gets a real balancing pass.
+const founderSalary = 5
 
-	for _, name := range names {
-		w, err := worker.NewNpc(name)
-		if err != nil {
-			log.Printf("Error creating founding worker %s: %v", name, err)
-			continue
-		}
-		team = append(team, w)
-	}
-
-	return team
+// founderHappiness gives the founding team their story-accurate starting
+// moods (see the prologue) instead of NewWorker's random 60-100 default.
+var founderHappiness = map[string]int{
+	"You":    70,
+	"Peter":  100,
+	"Luis":   35,
+	"Asrino": 45,
 }
 
-// helper to find where a worker's role currently sits in availableRoles
-func getRoleIndex(currentRole worker.Role) int {
-	for i, r := range availableRoles {
-		if r == currentRole {
-			return i
-		}
+// FounderSetup is pure TUI-only setup data, used only before the real
+// company.Company/worker.Worker instances exist. Once the player
+// confirms their choices, buildWorkersFromFounders turns this into real
+// domain objects and this struct is never touched again.
+type FounderSetup struct {
+	Name      string
+	Bio       string
+	RoleIndex int
+}
+
+func defaultFounders() []FounderSetup {
+	return []FounderSetup{
+		{Name: "You", Bio: "Five years of hard-fought industry scars."},
+		{Name: "Peter", Bio: "Fresh CS graduate. Perfectionist, slow but clean."},
+		{Name: "Luis", Bio: ".NET refugee. Fast with data, prone to over-engineering."},
+		{Name: "Asrino", Bio: "Angular survivor. Extremely fast, cuts corners."},
 	}
-	return 0
+}
+
+// buildWorkersFromFounders turns the setup choices into real
+// worker.Worker instances, overriding the randomized starting Happiness
+// with the story-accurate values above.
+func buildWorkersFromFounders(founders []FounderSetup) ([]*worker.Worker, error) {
+	workers := make([]*worker.Worker, 0, len(founders))
+
+	for _, f := range founders {
+		role := availableRoles[f.RoleIndex]
+
+		w, err := worker.NewWorker(f.Name, role, founderSalary)
+		if err != nil {
+			return nil, err
+		}
+
+		if happiness, ok := founderHappiness[f.Name]; ok {
+			w.Happiness = happiness
+		}
+
+		workers = append(workers, w)
+	}
+
+	return workers, nil
 }
 
 func (m Model) updatePositions(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -56,27 +92,43 @@ func (m Model) updatePositions(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.PositionCursor--
 		}
 	case "down", "j":
-		if m.PositionCursor < len(m.TeamMembers)-1 {
+		if m.PositionCursor < len(m.Founders)-1 {
 			m.PositionCursor++
 		}
 	case "left", "h":
-		member := m.TeamMembers[m.PositionCursor]
-		currentIndex := getRoleIndex(member.Role)
-
-		nextIndex := currentIndex - 1
-		if nextIndex < 0 {
-			nextIndex = len(availableRoles) - 1
+		founder := &m.Founders[m.PositionCursor]
+		founder.RoleIndex--
+		if founder.RoleIndex < 0 {
+			founder.RoleIndex = len(availableRoles) - 1
 		}
-		member.Role = availableRoles[nextIndex]
-
 	case "right", "l":
-		member := m.TeamMembers[m.PositionCursor]
-		currentIndex := getRoleIndex(member.Role)
-
-		nextIndex := (currentIndex + 1) % len(availableRoles)
-		member.Role = availableRoles[nextIndex]
-
+		founder := &m.Founders[m.PositionCursor]
+		founder.RoleIndex++
+		if founder.RoleIndex >= len(availableRoles) {
+			founder.RoleIndex = 0
+		}
 	case "enter":
+		workers, err := buildWorkersFromFounders(m.Founders)
+		if err != nil {
+			m.PositionsError = err.Error()
+			return m, nil
+		}
+
+		co, err := company.NewCompany(m.CompanyName, m.GameConfig.StartingCash, company.OfficeGarage, workers)
+		if err != nil {
+			m.PositionsError = err.Error()
+			return m, nil
+		}
+
+		sim, err := simulation.NewSimulation(co)
+		if err != nil {
+			m.PositionsError = err.Error()
+			return m, nil
+		}
+
+		m.Company = co
+		m.Sim = sim
+		m.PositionsError = ""
 		m.CurrentScreen = ScreenTutorial1
 	case "esc":
 		m.CurrentScreen = ScreenCompanyName
@@ -94,7 +146,7 @@ func (m Model) viewPositions() string {
 	b.WriteString(TitleStyle.Render(fmt.Sprintf("👥 SET POSITIONS — %s", m.CompanyName)))
 	b.WriteString("\n\n")
 
-	for i, member := range m.TeamMembers {
+	for i, founder := range m.Founders {
 		cursor := "  "
 		nameStyle := MutedStyle
 		if i == m.PositionCursor {
@@ -102,27 +154,21 @@ func (m Model) viewPositions() string {
 			nameStyle = SelectedStyle
 		}
 
-		// Pull biography details from worker traits or show role/level stats
-		bio := formatWorkerBio(member)
-
+		role := availableRoles[founder.RoleIndex]
 		b.WriteString(fmt.Sprintf(
 			"%s%-8s [%s]\n    %s\n\n",
 			cursor,
-			nameStyle.Render(member.Name),
-			member.Role,
-			MutedStyle.Render(bio),
+			nameStyle.Render(founder.Name),
+			role,
+			MutedStyle.Render(founder.Bio),
 		))
+	}
+
+	if m.PositionsError != "" {
+		b.WriteString(MutedStyle.Render("Error: "+m.PositionsError) + "\n\n")
 	}
 
 	b.WriteString(HelpStyle.Render("↑/↓ select member • ←/→ change role • enter: confirm team • esc: back"))
 
 	return BoxStyle.Render(b.String())
-}
-
-// Helper to format worker traits or background for the TUI subtext
-func formatWorkerBio(w *worker.Worker) string {
-	if len(w.Traits) > 0 {
-		return fmt.Sprintf("%s — %s", w.Traits[0].Name, w.Traits[0].Description)
-	}
-	return fmt.Sprintf("Level: %s | XP: %d | Salary: $%d", w.Level, w.XP, w.Salary)
 }

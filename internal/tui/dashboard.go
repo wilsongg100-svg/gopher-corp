@@ -7,6 +7,21 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 )
 
+// totalReputation sums reputation across every client category into one
+// number for the dashboard summary. A per-category breakdown screen is
+// a reasonable next step once that distinction actually matters to
+// gameplay decisions.
+func (m Model) totalReputation() int {
+	if m.Company == nil {
+		return 0
+	}
+	total := 0
+	for _, v := range m.Company.Reputation {
+		total += v
+	}
+	return total
+}
+
 func (m Model) updateDashboard(msg tea.Msg) (tea.Model, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyMsg)
 	if !ok {
@@ -54,7 +69,12 @@ func (m Model) viewDashboard() string {
 
 	b.WriteString(TitleStyle.Render(fmt.Sprintf("📊 DASHBOARD — %s", m.CompanyName)))
 	b.WriteString("\n\n")
-	b.WriteString(fmt.Sprintf("Cash: €%d    Reputation: %d\n\n", m.Cash, m.Reputation))
+
+	cash := 0
+	if m.Company != nil {
+		cash = m.Company.Cash
+	}
+	b.WriteString(fmt.Sprintf("Cash: €%d    Reputation: %d\n\n", cash, m.totalReputation()))
 
 	for i, option := range m.DashboardOptions {
 		cursor := "  "

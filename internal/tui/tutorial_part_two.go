@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/wilsongg100-svg/gopher-corp/internal/contract"
 )
 
 // tutorial2Pages: the company's own website. Teaches internal projects
@@ -42,7 +44,9 @@ func (m Model) updateTutorial2(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Tutorial2PageIndex < len(tutorial2Pages)-1 {
 			m.Tutorial2PageIndex++
 		} else {
-			m.Reputation += 2
+			if m.Company != nil {
+				m.Company.Reputation[contract.CategoryStartup] += 2
+			}
 			m.ContractBoardUnlocked = true
 			m.CurrentScreen = ScreenDashboard
 		}

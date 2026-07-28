@@ -5,24 +5,9 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-
-	"github.com/wilsongg100-svg/gopher-corp/internal/event"
 )
 
 const activityVisibleRows = 8
-
-// mockEvents is hardcoded placeholder data until the engine actually
-// appends real events as things happen during gameplay.
-func mockEvents() []event.Event {
-	return []event.Event{
-		event.New(event.TypePRSubmitted, "Peter opened a PR: \"Refactor property listing UI\""),
-		event.New(event.TypePRReviewed, "Luis reviewed Peter's PR"),
-		event.New(event.TypeDeployment, "Asrino deployed the latest changes to production"),
-		event.New(event.TypePromotion, "The new intern got promoted to Junior"),
-		event.New(event.TypeBugFound, "QA found a bug in the contact form"),
-		event.New(event.TypeContractWon, "Signed a new contract with PixelStart Inc."),
-	}
-}
 
 func (m Model) updateActivity(msg tea.Msg) (tea.Model, tea.Cmd) {
 	keyMsg, ok := msg.(tea.KeyMsg)

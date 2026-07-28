@@ -4,6 +4,8 @@ import (
 	"fmt"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/wilsongg100-svg/gopher-corp/internal/contract"
 )
 
 // tutorial1Pages: João's BBQ — the first, unlosable contract. Teaches
@@ -19,7 +21,7 @@ var tutorial1Pages = []string{
 		"But I own a small BBQ restaurant and I need a simple website.\n" +
 		"I can pay in food and beer.\"",
 
-	"The team looks at the bank account:\n\n" +
+	"The team looks at the bank account: €37.42\n\n" +
 		"Luis immediately accepts.\n\n" +
 		"\"We're doing it.\"",
 
@@ -51,7 +53,9 @@ func (m Model) updateTutorial1(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.Tutorial1PageIndex < len(tutorial1Pages)-1 {
 			m.Tutorial1PageIndex++
 		} else {
-			m.Reputation += 1
+			if m.Company != nil {
+				m.Company.Reputation[contract.CategoryStartup] += 1
+			}
 			m.CurrentScreen = ScreenTutorial2
 		}
 	case "q":

@@ -20,6 +20,8 @@ type Status string
 const (
 	StatusOpen       Status = "Open"
 	StatusInProgress Status = "InProgress"
+	StatusInReview   Status = "InReview"
+	StatusInQA       Status = "InQA"
 	StatusDone       Status = "Done"
 )
 

@@ -6,6 +6,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+
 	"github.com/wilsongg100-svg/gopher-corp/internal/worker"
 )
 
@@ -60,30 +61,32 @@ var deskStyle = lipgloss.NewStyle().
 	Align(lipgloss.Center)
 
 // renderDesk renders one worker as a small desk box: name + mood face,
-// role, and a happiness bar underneath.
-func renderDesk(member *worker.Worker) string {
-	// Use effective happiness so trait modifiers (e.g. Perfectionist, Burnout) are visually reflected
-	effectiveHappiness := member.GetEffectiveStat(worker.StatHappiness)
-
+// role, a happiness bar, and their current status.
+func renderDesk(w *worker.Worker) string {
 	content := fmt.Sprintf(
-		"%s %s\n%s\n%s",
-		member.Name,
-		moodFace(effectiveHappiness),
-		MutedStyle.Render(string(member.Role)),
-		percentBar(effectiveHappiness, 10),
+		"%s %s\n%s\n%s\n%s",
+		w.Name,
+		moodFace(w.Happiness),
+		MutedStyle.Render(string(w.Role)),
+		percentBar(w.Happiness, 10),
+		MutedStyle.Render(string(w.Status)),
 	)
 	return deskStyle.Render(content)
 }
 
-// renderOffice lays out every team member's desk side by side, like a
-// tiny top-down view of the office floor.
-func renderOffice(members []*worker.Worker) string {
-	desks := make([]string, 0, len(members))
-	for _, member := range members {
-		if member == nil {
+// renderOffice lays out every worker's desk side by side, like a tiny
+// top-down view of the office floor.
+func renderOffice(workers []*worker.Worker) string {
+	if len(workers) == 0 {
+		return MutedStyle.Render("No one's here yet.")
+	}
+
+	desks := make([]string, 0, len(workers))
+	for _, w := range workers {
+		if w == nil {
 			continue
 		}
-		desks = append(desks, renderDesk(member))
+		desks = append(desks, renderDesk(w))
 	}
 	return lipgloss.JoinHorizontal(lipgloss.Top, desks...)
 }
@@ -109,7 +112,13 @@ func (m Model) updateOffice(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) viewOffice() string {
 	content := TitleStyle.Render("🏢 OFFICE") + "\n\n"
-	content += renderOffice(m.TeamMembers)
+
+	if m.Company == nil {
+		content += MutedStyle.Render("No company yet.")
+	} else {
+		content += renderOffice(m.Company.Workers)
+	}
+
 	content += HelpStyle.Render("\n\n[esc] Back to Dashboard")
 
 	return BoxStyle.Render(content)
