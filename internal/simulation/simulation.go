@@ -97,6 +97,7 @@ func (s *Simulation) Tick(deltaHours int) []event.Event {
 
 		// Small chance a finished ticket spawns a bug: a brand new
 		// ticket added to the same contract's backlog.
+		// #nosec G404
 		if rand.Intn(100) < w.GetEffectiveStat(worker.StatBugChance) {
 			bug, err := ticket.NewTicket(ctr.Client, "Fix bug found in \""+t.Title+"\"", ticket.PriorityHigh, 2)
 			if err == nil {
